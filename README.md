@@ -6,6 +6,16 @@
 - 只监听本机 `127.0.0.1`，不代理模型请求，不收集或上传任何账号信息
 - 不注册占位供应商与登录方式，插件管理页不会出现本插件的「登录」按钮
 
+## 页面截图
+
+**主页面**：账号余额列表 + 用量概览（已开启账号打码）
+
+![KEEP-看板 主页面](https://raw.githubusercontent.com/lucky6star9/keep-token/main/docs/main.png)
+
+**数据小卡**：30 日 Token 消耗小票，由「打印小卡」弹出
+
+![KEEP-看板 数据小卡](https://raw.githubusercontent.com/lucky6star9/keep-token/main/docs/xiaoka.png)
+
 ## 功能特性
 
 ### 账号余额列表
