@@ -734,6 +734,14 @@ select {
 .badge.error { color: var(--red); background: var(--red-soft); }
 .badge.plan { color: var(--muted); background: var(--surface-2); }
 
+.badge.ci-done { color: var(--green); background: var(--green-soft); }
+.badge.ci-manual { color: var(--amber); background: var(--amber-soft); }
+.badge.ci-missing { color: var(--amber); background: var(--amber-soft); }
+.badge.ci-failed { color: var(--red); background: var(--red-soft); }
+.badge.ci-inactive,
+.badge.ci-none,
+.badge.ci-unknown { color: var(--gray); background: var(--gray-soft); }
+
 .bar {
   height: 4px;
   overflow: hidden;

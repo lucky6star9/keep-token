@@ -39,7 +39,7 @@
   ],
   "license": "MIT",
   "scripts": {
-    "test": "node --test test/plugin.test.mjs test/balance.test.mjs test/page.test.mjs",
+    "test": "node --test test/plugin.test.mjs test/balance.test.mjs test/checkin.test.mjs test/page.test.mjs",
     "balance": "node ./bin/balance.mjs",
     "page": "node ./server.mjs",
     "sandbox": "pwsh -File scripts/sandbox-test.ps1"

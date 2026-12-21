@@ -1,5 +1,6 @@
 import { createMagpieClient } from "./client.js";
 import { resolveMagpieBaseUrl, normalizeBaseUrl, DEFAULT_TIMEOUT_MS } from "./config.js";
+import { applyCheckins, loadCheckinIndex } from "./checkin.js";
 import { joinAccountsAndQuotas, summarize } from "./normalize.js";
 import { loadProviderIcons } from "./provider-icons.js";
 
@@ -47,6 +48,11 @@ export async function getBalances({
       a.provider.localeCompare(b.provider) ||
       String(a.label).localeCompare(String(b.label), "zh-CN"),
   );
+
+  // 今日签到状态来自 magpie 配置目录的 plugin-checkin.json + logins.json；
+  // 读不到时不影响余额主流程，账号上的 checkin 只是为空。
+  const checkinIndex = await loadCheckinIndex({ configDir, env }).catch(() => null);
+  if (checkinIndex) accounts = applyCheckins(accounts, checkinIndex);
 
   const usedProviders = new Set(accounts.map((account) => account.provider));
   const accountIcons = Object.fromEntries(

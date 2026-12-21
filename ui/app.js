@@ -194,6 +194,16 @@ const STATUS_LABELS = {
   error: "读取失败",
 };
 
+const CHECKIN_LABELS = {
+  done: "已签到",
+  manual: "待验证",
+  failed: "失败",
+  missing: "未签到",
+  inactive: "无活动",
+  none: "—",
+  unknown: "—",
+};
+
 function h(tag, className, ...children) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -585,6 +595,24 @@ function statusBadge(status) {
   return h("span", `badge ${status || "ok"}`, STATUS_LABELS[status] || status || "未知");
 }
 
+function checkinDetail(checkin) {
+  if (!checkin || checkin.status === "none") return "该供应商没有每日签到活动，或 magpie 未记录";
+  const label = CHECKIN_LABELS[checkin.status] || "未知";
+  const bits = [label];
+  if (checkin.credit) bits.push(`+${checkin.credit} 积分`);
+  if (checkin.streak) bits.push(`连续 ${checkin.streak} 天`);
+  if (checkin.at) bits.push(`签到时间 ${formatDateTime(checkin.at)}`);
+  if (checkin.message) bits.push(String(checkin.message));
+  return bits.join(" · ");
+}
+
+function checkinBadge(checkin) {
+  const status = checkin?.status || "none";
+  const node = h("span", `badge ci-${status}`, CHECKIN_LABELS[status] ?? "—");
+  node.title = checkinDetail(checkin);
+  return node;
+}
+
 function windowLine(win) {
   const name = win.name || win.model || win.family || "额度";
   const bits = [windowDisplay(win)];
@@ -608,6 +636,7 @@ function accountTooltip(account) {
   lines.push(`账号：${label}${rawUser && rawUser !== rawLabel ? ` / ${shownUser}` : ""}`);
   if (account.plan) lines.push(`套餐：${account.plan}`);
   lines.push(`状态：${STATUS_LABELS[account.status] || account.status || "未知"}`);
+  lines.push(`签到：${checkinDetail(account.checkin)}`);
   if (account.balance) lines.push(`余额：${account.balance}`);
   for (const win of account.windows || []) lines.push(`· ${windowLine(win)}`);
   if (account.readAt) lines.push(`更新于 ${formatDateTime(account.readAt)}`);
@@ -727,7 +756,7 @@ function renderListRow(account) {
   );
   const planCell = h("span", "list-plan", account.plan || "—");
   planCell.title = account.plan || "无套餐信息";
-  const statusCell = h("span", "list-status", statusBadge(account.status));
+  const statusCell = h("span", "list-status", checkinBadge(account.checkin));
   const balanceCell = h(
     "div",
     `list-balance${hero?.muted ? " muted" : ""}`,
@@ -774,7 +803,7 @@ function renderListView(accounts) {
     h("span", "", "余额"),
     h("span", "", "重置/耗尽/过期"),
     h("span", "", "额度"),
-    h("span", "", "状态"),
+    h("span", "", "是否签到"),
     h("span", "list-refresh-head", "刷新时间"),
     h("span", "list-actions-head", "操作"),
   );
