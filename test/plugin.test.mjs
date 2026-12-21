@@ -18,7 +18,7 @@ test("插件只提供页面服务，不注册占位供应商登录", async () =>
 });
 
 test("默认导出保留页面服务入口与插件 id", () => {
-  assert.equal(plugin.id, "keep-token-remind");
+  assert.equal(plugin.id, "keep-token-magpie");
   assert.equal(typeof plugin.server, "function");
 });
 

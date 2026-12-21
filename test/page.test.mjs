@@ -172,7 +172,7 @@ function request(port, pathname, { headers = {}, method = "GET", body } = {}) {
 
 test("插件入口提供 default.server 供 magpie 启动页面服务", () => {
   assert.equal(typeof plugin?.server, "function");
-  assert.equal(plugin.id, "keep-token-remind");
+  assert.equal(plugin.id, "keep-token-magpie");
 });
 
 test("页面服务：静态页注入口令、API 鉴权与余额查询", async () => {
@@ -186,7 +186,7 @@ test("页面服务：静态页注入口令、API 鉴权与余额查询", async (
   try {
     const ping = await request(port, "/api/ping").then((r) => r.json());
     assert.equal(ping.ok, true);
-    assert.equal(ping.service, "keep-token-remind-balance");
+    assert.equal(ping.service, "keep-token-magpie-balance");
     assert.equal(ping.port, port);
 
     // 带路页本身的静态文件存在
@@ -372,7 +372,7 @@ test("页面服务：排序与供应商偏好保存到本地文件并在重启�
       pinned: ["alpha/a1", "beta/b1"],
     });
 
-    const file = path.join(configDir, "keep-token-remind-prefs.json");
+    const file = path.join(configDir, "keep-token-magpie-prefs.json");
     const onDisk = JSON.parse(await readFile(file, "utf8"));
     assert.equal(onDisk.sort, "points");
     assert.equal(onDisk.provider, "wps-lingxi");

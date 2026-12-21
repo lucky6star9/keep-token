@@ -18,7 +18,7 @@ import { getUsageSnapshot, getQuotaHistorySnapshot } from "./src/balance/usage.j
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const UI_ROOT = path.join(ROOT, "ui");
-const SERVICE_ID = "keep-token-remind-balance";
+const SERVICE_ID = "keep-token-magpie-balance";
 const DEFAULT_PORT = 3478;
 const DEFAULT_RETRY_MS = 8000;
 const PKG = (() => {
@@ -104,13 +104,14 @@ export async function startServer({
   fetchImpl,
   retryMs = DEFAULT_RETRY_MS,
 } = {}) {
-  const envPort = normalizePort(process.env.MAGPIE_KEEP_TOKEN_REMIND_PORT);
+  const envPort = normalizePort(
+    process.env.MAGPIE_KEEP_TOKEN_MAGPIE_PORT ?? process.env.MAGPIE_KEEP_TOKEN_REMIND_PORT,
+  );
   const target = normalizePort(port) ?? envPort ?? DEFAULT_PORT;
   const pageKey = randomBytes(24).toString("base64url");
-  const prefsFile = path.join(
-    configDir ?? getMagpieConfigDir(),
-    "keep-token-remind-prefs.json",
-  );
+  const prefsDir = configDir ?? getMagpieConfigDir();
+  const prefsFile = path.join(prefsDir, "keep-token-magpie-prefs.json");
+  const legacyPrefsFile = path.join(prefsDir, "keep-token-remind-prefs.json");
   let prefsQueue = Promise.resolve();
 
   const normalizePrefs = (raw) => {
@@ -133,12 +134,15 @@ export async function startServer({
   };
 
   const readPrefs = async () => {
-    try {
-      const raw = await readFile(prefsFile, "utf8");
-      return normalizePrefs(JSON.parse(raw));
-    } catch {
-      return null;
+    for (const file of [prefsFile, legacyPrefsFile]) {
+      try {
+        const raw = await readFile(file, "utf8");
+        return normalizePrefs(JSON.parse(raw));
+      } catch {
+        // 文件不存在或损坏时继续尝试下一个
+      }
     }
+    return null;
   };
 
   const writePrefs = (raw) => {
@@ -532,7 +536,7 @@ export async function startServer({
         const ok = await bindOnce(p);
         if (ok) {
           actualPort = server.address()?.port || p;
-          console.log(`[keep-token-remind] 已接管页面服务端口 ${actualPort}`);
+          console.log(`[keep-token-magpie] 已接管页面服务端口 ${actualPort}`);
           return;
         }
       } catch {
@@ -571,7 +575,7 @@ export async function startServer({
       reused = true;
       scheduleTakeover(target);
       console.log(
-        `[keep-token-remind] 端口 ${target} 上已有页面服务（build=${existing.build}），先复用它`,
+        `[keep-token-magpie] 端口 ${target} 上已有页面服务（build=${existing.build}），先复用它`,
       );
       bound = true;
       break;
@@ -585,7 +589,7 @@ export async function startServer({
   }
 
   if (!reused) {
-    console.log(`[keep-token-remind] 页面服务已启动：http://127.0.0.1:${actualPort}/`);
+    console.log(`[keep-token-magpie] 页面服务已启动：http://127.0.0.1:${actualPort}/`);
   }
 
   return {
@@ -604,10 +608,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const configDir = getMagpieConfigDir();
   startServer({ port: normalizePort(argPort), configDir })
     .then((info) => {
-      console.log(`[keep-token-remind] listening on http://127.0.0.1:${info.port}`);
+      console.log(`[keep-token-magpie] listening on http://127.0.0.1:${info.port}`);
     })
     .catch((err) => {
-      console.error("[keep-token-remind] 启动失败：", err?.message || err);
+      console.error("[keep-token-magpie] 启动失败：", err?.message || err);
       process.exit(1);
     });
 }

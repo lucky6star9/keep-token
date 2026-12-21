@@ -2,7 +2,7 @@
 
 探测日期：2026-12-18；本机 magpie 版本：`0.1.6157`；监听地址：`127.0.0.1:2916`（来自 `~/.config/magpie/gateway.json` 的 `addr`）。
 
-请求头：`Authorization: Bearer magpie-keep-token-remind`（本机网关接受任意 key，带 `magpie-<应用id>` 前缀会按该应用记录用量）。
+请求头：`Authorization: Bearer magpie-keep-token-magpie`（本机网关接受任意 key，带 `magpie-<应用id>` 前缀会按该应用记录用量）。
 
 ## 1. 网关地址发现
 

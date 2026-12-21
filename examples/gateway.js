@@ -38,7 +38,7 @@ export function onUsage(row, options = {}) {
   const slowMs = options.slowMs ?? 30000;
   if (row.ms > slowMs) {
     console.log(
-      `[keep-token-remind] slow request: ${row.provider} ${row.model} ${row.ms}ms`,
+      `[keep-token-magpie] slow request: ${row.provider} ${row.model} ${row.ms}ms`,
     );
   }
 }

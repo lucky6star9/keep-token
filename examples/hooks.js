@@ -40,7 +40,7 @@ export async function onResponse(reply, ctx) {
  */
 export async function onSignIn(event, ctx) {
   console.error(
-    `[keep-token-remind] sign-in event: provider=${event.provider} state=${event.state} account=${event.account ?? "-"} endsAt=${event.endsAt ?? "-"}`,
+    `[keep-token-magpie] sign-in event: provider=${event.provider} state=${event.state} account=${event.account ?? "-"} endsAt=${event.endsAt ?? "-"}`,
   );
   // TODO: 在这里接入你的提醒渠道（Webhook、邮件、飞书机器人等）。
   // 注意：event 里不包含任何 token，只包含账号与状态。

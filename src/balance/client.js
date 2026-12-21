@@ -1,7 +1,7 @@
 import { normalizeBaseUrl, DEFAULT_TIMEOUT_MS } from "./config.js";
 
-/** 本机请求使用的标识 key（magpie 本机网关接受任意 key，带这个前缀会记为 keep-token-remind）。 */
-export const MAGPIE_APP_AUTH = "Bearer magpie-keep-token-remind";
+/** 本机请求使用的标识 key（magpie 本机网关接受任意 key，带这个前缀会记为 keep-token-magpie）。 */
+export const MAGPIE_APP_AUTH = "Bearer magpie-keep-token-magpie";
 
 export class MagpieApiError extends Error {
   constructor(message, { code = "MAGPIE_API_ERROR", status, url, cause } = {}) {
