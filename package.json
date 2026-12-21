@@ -1,7 +1,7 @@
 {
   "name": "keep-token-magpie",
-  "version": "0.1.1",
-  "description": "KEEP-看板：查看 magpie 已登录账号的余额与额度，附带插件内页面。",
+  "version": "0.1.2",
+  "description": "KEEP-看板：magpie 账号余额、额度、今日签到与 Token 用量看板插件，含插件内页面、数据看板与可打印小票。",
   "type": "module",
   "repository": {
     "type": "git",
@@ -35,7 +35,13 @@
     "magpie",
     "magpie-plugin",
     "keep-token-magpie",
-    "keep-dashboard"
+    "keep-dashboard",
+    "看板",
+    "dashboard",
+    "token-usage",
+    "余额",
+    "签到",
+    "用量"
   ],
   "license": "MIT",
   "scripts": {
