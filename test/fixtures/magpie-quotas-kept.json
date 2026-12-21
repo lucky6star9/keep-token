@@ -1,0 +1,109 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "provider": "alpha",
+      "name": "Alpha",
+      "kind": "subscription",
+      "plan": "Pro",
+      "user": "alice@example.com",
+      "windows": [
+        {
+          "name": "5 小时",
+          "used": 37,
+          "remaining": 63,
+          "resetsAt": "2026-12-18T12:00:00Z",
+          "span": 18000
+        }
+      ],
+      "balance": "$12.40",
+      "readAt": "2026-12-18T08:00:00Z"
+    },
+    {
+      "provider": "alpha",
+      "name": "Alpha",
+      "kind": "subscription",
+      "plan": "Pro",
+      "user": "bob@example.com",
+      "windows": [
+        {
+          "name": "Weekly",
+          "used": 55.9,
+          "remaining": 44.1,
+          "amount": 8609.49,
+          "limit": 15400,
+          "unit": "credits",
+          "display": "8609 / 15400",
+          "readAt": "2026-12-18T08:00:00Z"
+        }
+      ],
+      "readAt": "2026-12-18T08:00:00Z"
+    },
+    {
+      "provider": "beta",
+      "name": "Beta",
+      "kind": "subscription",
+      "plan": "Free",
+      "user": "shared@example.com",
+      "alias": "138****0001",
+      "windows": [
+        {
+          "name": "Credits",
+          "used": 10,
+          "remaining": 90,
+          "balance": 900,
+          "balanceText": "900",
+          "unit": "credits"
+        }
+      ],
+      "readAt": "2026-12-18T08:01:00Z"
+    },
+    {
+      "provider": "beta",
+      "name": "Beta",
+      "kind": "subscription",
+      "plan": "Free",
+      "user": "shared@example.com",
+      "alias": "138****0002",
+      "windows": [
+        {
+          "name": "Credits",
+          "used": 80,
+          "remaining": 20,
+          "balance": 200,
+          "balanceText": "200",
+          "unit": "credits"
+        }
+      ],
+      "readAt": "2026-12-18T08:01:00Z"
+    },
+    {
+      "provider": "epsilon",
+      "name": "Epsilon",
+      "kind": "subscription",
+      "plan": "Team",
+      "user": "epsilon@example.com",
+      "windows": [],
+      "readAt": "2026-12-18T08:02:00Z",
+      "error": "upstream answered 500"
+    },
+    {
+      "provider": "delta",
+      "name": "Delta",
+      "kind": "subscription",
+      "plan": "Pro",
+      "user": "orphan@example.com",
+      "alias": "delta-label",
+      "windows": [
+        {
+          "name": "Monthly",
+          "used": 5,
+          "remaining": 95,
+          "display": "95 / 100"
+        }
+      ],
+      "balance": "$3.00",
+      "readAt": "2026-12-18T08:03:00Z"
+    }
+  ]
+}

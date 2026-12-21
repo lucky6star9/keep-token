@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KEEP-看板</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: grid;
+        place-items: center;
+        font: 13px/1.6 "Aptos", "Segoe UI Variable", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+        color: var(--magpie-fg, #1c1c21);
+        background: var(--magpie-bg, transparent);
+      }
+      .box {
+        display: grid;
+        justify-items: center;
+        gap: 10px;
+        max-width: 420px;
+        padding: 0 20px;
+        text-align: center;
+        color: var(--magpie-muted, #85858d);
+      }
+      .box b {
+        color: var(--magpie-fg, #1c1c21);
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .bar {
+        width: 180px;
+        height: 3px;
+        overflow: hidden;
+        border-radius: 2px;
+        background: var(--magpie-border, rgba(128, 128, 128, 0.25));
+      }
+      .bar i {
+        display: block;
+        width: 35%;
+        height: 100%;
+        border-radius: 2px;
+        background: var(--magpie-accent, #4f46e5);
+        animation: slide 1.2s ease-in-out infinite;
+      }
+      @keyframes slide {
+        0% { transform: translateX(-100%); }
+        100% { transform: translateX(320%); }
+      }
+      button {
+        padding: 5px 14px;
+        border: 1px solid var(--magpie-border, rgba(128, 128, 128, 0.35));
+        border-radius: 7px;
+        color: var(--magpie-fg, inherit);
+        background: transparent;
+        font: inherit;
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: var(--magpie-accent, #4f46e5);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      html,
+      body,
+      * {
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+      }
+      *::-webkit-scrollbar {
+        display: none;
+        width: 0;
+        height: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="box">
+      <b id="title">KEEP-看板</b>
+      <div class="bar"><i></i></div>
+      <div id="said">正在连接本地余额服务…</div>
+      <button id="retry" type="button" hidden>重试</button>
+    </div>
+    <script src="_magpie/bridge.js"></script>
+    <script src="boot.js"></script>
+  </body>
+</html>

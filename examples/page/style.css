@@ -1,0 +1,19 @@
+/* 插件页面自带 magpie 的基础样式，这里只写自己的样式；需要跟随窗口主题时使用 --magpie-* 变量。 */
+body {
+  margin: 0;
+  padding: 20px;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--magpie-fg, inherit);
+  background: var(--magpie-bg, transparent);
+}
+
+h1 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+p {
+  margin: 6px 0;
+  font-size: 14px;
+  line-height: 1.6;
+}

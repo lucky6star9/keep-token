@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KEEP-看板</title>
+    <link rel="icon" href="/icon.png" type="image/png" />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="top">
+        <div class="brand">
+          <img src="/icon.png" alt="" width="26" height="26" />
+          <div class="brand-text">
+            <h1>KEEP-看板</h1>
+          </div>
+        </div>
+        <div class="actions">
+          <span id="updated" class="updated"></span>
+        </div>
+      </header>
+
+      <div class="stats-row">
+        <section class="stats" id="stats" aria-label="汇总"></section>
+        <div class="stats-toggles">
+          <label class="check" title="隐藏账号手机号、邮箱和名称">
+            <input id="maskAccounts" type="checkbox" />
+            <span>账号打码</span>
+          </label>
+          <label class="check">
+            <input id="enabledOnly" type="checkbox" checked />
+            <span>只看启用</span>
+          </label>
+          <button id="refresh" class="btn" type="button" title="读取 magpie 缓存的额度（不请求厂商）">
+            <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+            <span class="btn-label">刷新缓存</span>
+          </button>
+          <button id="live" class="btn primary" type="button" title="实时向各厂商刷新额度，可能需要几秒">
+            <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            <span class="btn-label">实时刷新</span>
+          </button>
+        </div>
+      </div>
+
+      <section class="toolbar">
+        <div class="search-wrap">
+          <span class="search-icon" aria-hidden="true"
+            ><svg
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              focusable="false"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg></span
+          >
+          <input
+            id="search"
+            type="search"
+            placeholder="搜索供应商 / 账号 / 套餐…"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </div>
+        <select id="provider" aria-label="按供应商筛选">
+          <option value="">全部供应商</option>
+        </select>
+        <select id="sort" aria-label="排序方式" title="排序方式">
+          <option value="default">默认排序</option>
+          <option value="reset">重置时间</option>
+          <option value="points">积分</option>
+        </select>
+        <button id="sortDir" class="btn sort-dir" type="button" title="切换升序 / 降序" hidden>
+          <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+          <span class="btn-label">降序</span>
+        </button>
+        </section>
+
+      <div id="notice" class="notice" hidden></div>
+      <main id="content" class="content"></main>
+
+      <section class="dashboard" aria-label="数据看板">
+        <div class="dashboard-bar">
+          <nav class="dashboard-tabs" id="dashboardTabs" role="tablist" aria-label="看板切换">
+            <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="overview" title="用量概览">
+              <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-3"/></svg>
+              <span>用量概览</span>
+            </button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="requests" title="最近请求记录">
+              <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              <span>最近请求</span>
+            </button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="ranking" title="供应商 / 账号用量排行">
+              <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg>
+              <span>用量排行</span>
+            </button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="trend" title="额度变化趋势">
+              <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-7 4 14 2-7h6"/></svg>
+              <span>额度趋势</span>
+            </button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="accounts" title="账号登录类型与状态">
+              <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              <span>账号状态</span>
+            </button>
+                        <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="models" title="模型使用分布">
+              <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>
+              <span>模型分布</span>
+            </button>
+          </nav>
+          <div id="usagePeriod" class="period-switch" role="group" aria-label="用量统计周期">
+            <button class="period-btn" type="button" data-usage-period="today" aria-pressed="false">
+              <svg class="period-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              <span>今天</span>
+            </button>
+            <button class="period-btn" type="button" data-usage-period="7d" aria-pressed="false">
+              <svg class="period-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>
+              <span>7日</span>
+            </button>
+            <button class="period-btn active" type="button" data-usage-period="30d" aria-pressed="true">
+              <svg class="period-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 15h8M8 18h5"/></svg>
+              <span>30日</span>
+            </button>
+          </div>
+          <button id="printCard" class="btn print-card-btn" type="button" title="打印 Token 消耗汇总小卡">
+            <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7" rx="1"/></svg>
+            <span class="btn-label">打印小卡</span>
+          </button>
+        </div>
+
+        <div class="dashboard-panel" data-panel="overview" role="tabpanel">
+          <div class="panel-head">
+            <h2>用量概览</h2>
+            <span id="usageMeta" class="panel-meta"></span>
+          </div>
+          <div id="usageOverview" class="panel-content"></div>
+        </div>
+
+        <div class="dashboard-panel" data-panel="requests" role="tabpanel" hidden>
+          <div class="panel-head">
+            <h2>最近请求记录</h2>
+            <span id="requestsMeta" class="panel-meta"></span>
+          </div>
+          <div id="requestsContent" class="requests-content"></div>
+        </div>
+
+        <div class="dashboard-panel" data-panel="ranking" role="tabpanel" hidden>
+          <div class="panel-head">
+            <h2>供应商 / 账号用量排行</h2>
+            <span id="rankingMeta" class="panel-meta"></span>
+          </div>
+          <div id="usageRanking" class="panel-content"></div>
+        </div>
+
+        <div class="dashboard-panel" data-panel="trend" role="tabpanel" hidden>
+          <div class="panel-head">
+            <h2>额度变化趋势</h2>
+            <span id="trendMeta" class="panel-meta"></span>
+          </div>
+          <div id="quotaTrend" class="panel-content"></div>
+        </div>
+
+        <div class="dashboard-panel" data-panel="accounts" role="tabpanel" hidden>
+          <div class="panel-head">
+            <h2>账号登录类型与状态</h2>
+            <span id="accountStatusMeta" class="panel-meta"></span>
+          </div>
+          <div id="accountStatus" class="panel-content"></div>
+        </div>
+
+        
+        <div class="dashboard-panel" data-panel="models" role="tabpanel" hidden>
+          <div class="panel-head">
+            <h2>模型使用分布</h2>
+            <span id="modelsMeta" class="panel-meta"></span>
+          </div>
+          <div id="modelUsage" class="panel-content"></div>
+        </div>
+      </section>
+    </div>
+
+    <div id="printModal" class="print-modal" hidden>
+      <div class="print-backdrop" data-print-close></div>
+      <div class="print-dialog" role="dialog" aria-modal="true" aria-labelledby="printCardHeading">
+        <div class="printer" id="printer">
+          <div class="printer-head">
+            <span class="printer-brand"><i class="printer-dot"></i>KEEP-PRINTER</span>
+            <span class="printer-led"></span>
+          </div>
+          <div class="printer-slot"></div>
+          <div class="printer-lip"></div>
+        </div>
+        <div class="print-paper-wrap" id="printPaperWrap" hidden>
+          <article class="print-paper" id="printPaper" aria-labelledby="printCardHeading"></article>
+        </div>
+        <div class="print-status" id="printStatus">正在读取用量…</div>
+        <div class="print-actions">
+          <button id="printClose" class="btn print-close" type="button" aria-label="关闭打印小卡" title="关闭">
+            <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

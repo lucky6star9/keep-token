@@ -1,0 +1,82 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "provider": "alpha",
+      "providerName": "Alpha",
+      "id": "a1",
+      "pin": "alpha/a1",
+      "kind": "account",
+      "label": "alice@example.com",
+      "user": "alice@example.com",
+      "plan": "Pro",
+      "on": true
+    },
+    {
+      "provider": "alpha",
+      "providerName": "Alpha",
+      "id": "a2",
+      "pin": "alpha/a2",
+      "kind": "account",
+      "label": "bob@example.com",
+      "user": "bob@example.com",
+      "plan": "Pro",
+      "on": true
+    },
+    {
+      "provider": "beta",
+      "providerName": "Beta",
+      "id": "b1",
+      "pin": "beta/b1",
+      "kind": "account",
+      "label": "138****0001",
+      "user": "shared@example.com",
+      "plan": "Free",
+      "on": true
+    },
+    {
+      "provider": "beta",
+      "providerName": "Beta",
+      "id": "b2",
+      "pin": "beta/b2",
+      "kind": "account",
+      "label": "138****0002",
+      "user": "shared@example.com",
+      "plan": "Free",
+      "on": true
+    },
+    {
+      "provider": "gamma",
+      "providerName": "Gamma",
+      "id": "g1",
+      "pin": "gamma/g1",
+      "kind": "account",
+      "label": "gamma@example.com",
+      "user": "gamma@example.com",
+      "plan": "Free",
+      "on": false
+    },
+    {
+      "provider": "epsilon",
+      "providerName": "Epsilon",
+      "id": "e1",
+      "pin": "epsilon/e1",
+      "kind": "account",
+      "label": "epsilon@example.com",
+      "user": "epsilon@example.com",
+      "plan": "Team",
+      "on": true
+    },
+    {
+      "provider": "zeta",
+      "providerName": "Zeta",
+      "id": "z1",
+      "pin": "zeta/z1",
+      "kind": "key",
+      "label": "sk-****1234",
+      "user": "zeta-user",
+      "plan": "Pay as you go",
+      "on": true
+    }
+  ]
+}
