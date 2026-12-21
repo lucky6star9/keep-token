@@ -1,7 +1,6 @@
 # KEEP-看板（keep-token-magpie）
 
 [![npm version](https://img.shields.io/npm/v/keep-token-magpie)](https://www.npmjs.com/package/keep-token-magpie)
-[![npm downloads](https://img.shields.io/npm/dm/keep-token-magpie)](https://www.npmjs.com/package/keep-token-magpie)
 
 **KEEP-看板** 是一个本地 magpie 插件：读取 magpie 中已登录账号的余额、额度、今日签到状态与用量，在插件内提供实时账号列表、数据看板和可打印的 Token 消耗小卡。
 
