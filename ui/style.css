@@ -415,7 +415,7 @@ select {
   display: grid;
   grid-template-columns:
     108px 140px 80px minmax(115px, 1fr) 114px
-    minmax(180px, 2fr) 54px 96px 44px;
+    minmax(180px, 2fr) 86px 96px 44px;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -741,6 +741,12 @@ select {
 .badge.ci-inactive,
 .badge.ci-none,
 .badge.ci-unknown { color: var(--gray); background: var(--gray-soft); }
+
+.badge .ci-credit {
+  margin-left: 3px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 
 .bar {
   height: 4px;

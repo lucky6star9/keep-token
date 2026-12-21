@@ -85,7 +85,7 @@ const state = {
   usage: null,
   usageLoading: false,
   usageError: "",
-  overviewPeriod: "30d",
+  overviewPeriod: "today",
   overviewUsage: null,
   overviewLoading: false,
   overviewError: "",
@@ -608,7 +608,17 @@ function checkinDetail(checkin) {
 
 function checkinBadge(checkin) {
   const status = checkin?.status || "none";
-  const node = h("span", `badge ci-${status}`, CHECKIN_LABELS[status] ?? "—");
+  const credit =
+    typeof checkin?.credit === "number" && Number.isFinite(checkin.credit) && checkin.credit > 0
+      ? checkin.credit
+      : null;
+  const showCredit = credit !== null && status === "done";
+  const node = h(
+    "span",
+    `badge ci-${status}`,
+    h("span", "ci-label", CHECKIN_LABELS[status] ?? "—"),
+    showCredit ? h("span", "ci-credit", `+${formatNumber(credit)}`) : null,
+  );
   node.title = checkinDetail(checkin);
   return node;
 }
@@ -803,7 +813,7 @@ function renderListView(accounts) {
     h("span", "", "余额"),
     h("span", "", "重置/耗尽/过期"),
     h("span", "", "额度"),
-    h("span", "", "是否签到"),
+    h("span", "", "签到"),
     h("span", "list-refresh-head", "刷新时间"),
     h("span", "list-actions-head", "操作"),
   );

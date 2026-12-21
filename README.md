@@ -1,6 +1,6 @@
 # KEEP-看板（keep-token-remind）
 
-**KEEP-看板** 是一个本地 magpie 插件：读取 magpie 中已登录账号的余额、额度与用量，在插件内提供实时账号列表、数据看板和可打印 / 下载的 Token 消耗小卡。
+**KEEP-看板** 是一个本地 magpie 插件：读取 magpie 中已登录账号的余额、额度、今日签到状态与用量，在插件内提供实时账号列表、数据看板和可打印的 Token 消耗小卡。
 
 - 纯 ESM JavaScript，零运行时依赖，Node 22+ / magpie 自带 Bun 均可运行
 - 只监听本机 `127.0.0.1`，不代理模型请求，不收集或上传任何账号信息
@@ -12,7 +12,7 @@
 
 ![KEEP-看板 主页面](https://raw.githubusercontent.com/lucky6star9/keep-token/main/docs/main.png)
 
-**数据小卡**：30 日 Token 消耗小票，由「打印小卡」弹出
+**数据小卡**：Token 消耗小票，由「打印小卡」弹出，展示当前选中周期（今天 / 7日 / 30日）的汇总
 
 ![KEEP-看板 数据小卡](https://raw.githubusercontent.com/lucky6star9/keep-token/main/docs/xiaoka.png)
 
@@ -21,8 +21,10 @@
 ### 账号余额列表
 
 - 汇总 magpie 全部已登录账号（含停用账号、API Key），显示账号总数、正常数、已停用数
-- 列表列：**供应商 / 账号 / 套餐 / 余额 / 重置/耗尽/过期 / 额度 / 是否签到 / 刷新时间 / 操作**
-- 是否签到：读取 magpie 内置签到记录（`plugin-checkin.json` + `logins.json`），显示今日`已签到`、`待验证`、`失败`、`未签到`、`无活动`，无签到记录的账号显示 `—`；悬停可看积分、连续天数与原因
+- 列表列：**供应商 / 账号 / 套餐 / 余额 / 重置/耗尽/过期 / 额度 / 签到 / 刷新时间 / 操作**
+- 签到：原「状态」列改为今日签到状态，读取 magpie 内置签到记录（`plugin-checkin.json` + `logins.json`），显示今日`已签到`、`待验证`、`失败`、`未签到`、`无活动`，无签到记录的账号显示 `—`
+- 签到积分：今日已签到的账号在徽标中附带本次所得积分（如 `已签到 +100`、`已签到 +400`），其余状态不显示积分；悬停可看积分、连续天数、签到时间与原因
+- 账号自身状态（正常 / 已停用 / 无额度数据 / 读取失败）仍保留在账号悬停提示中，「账号状态」看板标签页不变
 - 余额列只保留数字，无额度数据显示为 `—`
 - 账号打码：隐藏手机号、邮箱、名称等敏感文本
 - 只看启用、供应商筛选、关键词搜索（供应商 / 账号 / 套餐）
@@ -38,14 +40,14 @@
 
 | 看板 | 内容 |
 | --- | --- |
-| 用量概览 | 请求总数、错误率、输入 / 输出 / 缓存 / 推理 Token、总费用、平均首字耗时、解码速度等；支持「今天 / 7日 / 30日」切换 |
+| 用量概览 | 请求总数、错误率、输入 / 输出 / 缓存 / 推理 Token、总费用、平均首字耗时、解码速度等；支持「今天 / 7日 / 30日」切换，默认选中「今天」 |
 | 最近请求 | magpie 最近的请求记录：时间、供应商、账号、模型、状态、耗时、Token、费用 |
 | 用量排行 | 供应商与账号用量排行 |
 | 额度趋势 | 各账号额度窗口的历史变化趋势 |
 | 账号状态 | 账号登录类型、启用状态与额度状态 |
 | 模型分布 | 各模型调用次数与 Token 消耗分布 |
 
-「今天 / 7日 / 30日」切换与「打印小卡」按钮只在「用量概览」中显示；周期切换影响用量概览和打印小卡，「用量排行」「模型分布」固定读取近 30 日数据。
+「今天 / 7日 / 30日」切换（默认选中「今天」）与「打印小卡」按钮只在「用量概览」中显示；周期切换影响用量概览和打印小卡，「用量排行」「模型分布」固定读取近 30 日数据。
 
 ### 打印小卡
 
@@ -109,15 +111,16 @@ keep-token-magpie/
 │  ├─ config.js                 # 网关地址与配置目录发现
 │  ├─ client.js                 # magpie 本地 API 客户端
 │  ├─ normalize.js              # 账号与额度关联、归一化、汇总
+│  ├─ checkin.js                # 今日签到状态判定（读取 plugin-checkin.json + logins.json）
 │  ├─ service.js                # getBalances 聚合入口
 │  ├─ usage.js                  # 用量快照与额度历史
 │  ├─ recent-requests.js        # 最近请求记录
 │  ├─ provider-icons.js         # 供应商图标加载与品牌兜底
 │  └─ format.js                 # CLI 表格与摘要格式化
-├─ bin/balance.mjs              # 命令行：查询账号余额与额度
+├─ bin/balance.mjs              # 命令行：查询账号余额、额度与今日签到状态
 ├─ docs/magpie-balance-api.md   # magpie 本机接口实测结构说明
 ├─ examples/                    # 可选扩展模板（默认不加载）
-├─ test/                        # Node 内置测试：插件入口、余额、页面服务
+├─ test/                        # Node 内置测试：插件入口、余额、签到判定、页面服务
 └─ scripts/                     # 独立沙箱测试脚本（PowerShell / Shell）
 ```
 
@@ -148,6 +151,23 @@ keep-token-magpie/
 
 账号状态：`ok` 正常、`disabled` 已停用、`no_usage` 启用但无额度条目、`error` 额度查询出错。
 
+### 签到状态
+
+签到状态不经过网关接口，直接读取 magpie 配置目录（`~/.config/magpie`，或 `$XDG_CONFIG_HOME/magpie`）下的两个本地文件：
+
+| 本地文件 | 用途 |
+| --- | --- |
+| `plugin-checkin.json` | magpie 内置签到记录，键为 `供应商\|home`，值包含 `day`、`at`、`outcome`、`credit`、`streak`、`msg` 等字段 |
+| `logins.json` | 已登录账号记录，用其 `agent`（去掉 `plugin:` 前缀）与 `home` 把账号对应到签到记录 |
+
+1. 以 `供应商|home` 建立索引，同时按 `供应商|user` 建立账号名索引
+2. 账号优先按 `供应商 + 账号名` 匹配；匹配不到且该供应商只有一条登录记录时，按 `供应商|供应商` 兜底；该供应商有多条记录时不做兜底，避免串号
+3. 记录日期等于本地今天时按 `outcome` 判定：`claimed` / `done` / `success` → `已签到`（`done`），`captcha` → `待验证`（`manual`），`failed` / `error` → `失败`（`failed`），`inactive` → `无活动`（`inactive`）
+4. 记录日期不是今天时，除 `inactive` 仍显示 `无活动` 外，一律算 `未签到`（`missing`），并保留最近一次记录的时间与原因供悬停查看
+5. 完全没有签到记录的账号返回 `none`，列表显示 `—`
+6. 列表「签到」列仅在今日已签到时附带本次积分（`已签到 +100`），其他状态只显示徽标；悬停提示包含状态、积分、连续天数、签到时间与失败原因
+7. 签到文件缺失或解析失败不影响余额查询，账号签到状态为空，列表显示 `—`
+
 ### 额度显示
 
 - 额度进度条显示在文本前，优先展示主额度窗口；重置 / 耗尽 / 过期列只显示时间
@@ -166,7 +186,7 @@ keep-token-magpie/
 | 接口 | 说明 |
 | --- | --- |
 | `GET /api/ping` | 服务标识与版本，免鉴权 |
-| `GET /api/balances` | 账号余额与额度；支持 `live=1`、`provider=<id>`、`enabledOnly=1` |
+| `GET /api/balances` | 账号余额与额度，每个账号附带今日签到 `checkin`（`status`、`day`、`at`、`outcome`、`credit`、`streak`、`message`）；支持 `live=1`、`provider=<id>`、`enabledOnly=1` |
 | `GET /api/usage?period=today\|24h\|7d\|30d` | 用量快照 |
 | `GET /api/usage-history?days=N` | 额度历史，`days` 范围 1–90，默认 7 |
 | `GET /api/requests?limit=N` | 最近请求，`limit` 最大 50，默认 10 |
@@ -192,7 +212,7 @@ node .\server.mjs --port 3480
 
 ## 命令行工具
 
-`bin/balance.mjs` 可在终端输出全部账号余额与额度，npm link 后命令名为 `magpie-balance`：
+`bin/balance.mjs` 可在终端输出全部账号余额与额度，npm link 后命令名为 `magpie-balance`；`--json` 输出中每个账号额外带有今日签到对象 `checkin`（`status`、`day`、`at`、`outcome`、`credit`、`streak`、`message`）：
 
 ```powershell
 # 默认读取 magpie 缓存（kept=1）
@@ -213,7 +233,7 @@ node .\bin\balance.mjs --base 127.0.0.1:2916 --timeout 20000
 要求 Node.js 22+，无需安装依赖。
 
 ```powershell
-npm test            # 运行插件入口、余额查询、页面服务测试
+npm test            # 运行插件入口、余额查询、签到判定、页面服务测试
 npm run page        # 单独启动看板页面服务
 npm run balance     # 运行命令行余额查询
 npm run sandbox     # Windows 独立沙箱中加载真实 magpie 验证
@@ -246,6 +266,10 @@ bash ./scripts/sandbox-test.sh
 **刷新后数据没有变化**
 
 「刷新缓存」只读取 magpie 已保存的额度结果；需要向厂商重新查询时请点击「实时刷新」。用量数据来自 magpie 本地统计接口，与 magpie 自身的统计周期一致。
+
+**签到列显示「未签到」或「—」**
+
+签到列读取 magpie 内置签到记录（`plugin-checkin.json` + `logins.json`），记录会在 magpie 完成每日签到后更新。显示「未签到」表示今天还没有该账号的成功签到记录（悬停可查看最近一次失败或待验证的原因），显示「—」表示该供应商没有每日签到活动或 magpie 未记录。在 magpie 完成签到后刷新页面即可看到「已签到」及本次积分。
 
 **供应商图标缺失**
 
