@@ -4,11 +4,10 @@
 
 - 纯 ESM JavaScript，零运行时依赖，Node 22+ / magpie 自带 Bun 均可运行
 - 只监听本机 `127.0.0.1`，不代理模型请求，不收集或上传任何账号信息
-- 不注册占位供应商与登录方式，插件管理页不会出现本插件的「登录」按钮
 
 ## 页面截图
 
-**主页面**：账号余额列表 + 用量概览（已开启账号打码）
+**主页面**：账号余额列表 + 用量概览
 
 ![KEEP-看板 主页面](https://raw.githubusercontent.com/lucky6star9/keep-token/main/docs/main.png)
 
@@ -62,7 +61,6 @@
 
 ### 偏好与主题
 
-- 排序方式、排序方向、供应商筛选、账号打码、置顶账号会保存到 `~/.config/magpie/keep-token-remind-prefs.json`
 - 页面跟随 magpie 的明暗主题，主色为蓝色
 - 内置插件图标同时用于插件列表、页面标题与打印小卡
 
