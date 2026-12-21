@@ -1,6 +1,6 @@
 {
   "name": "keep-token-magpie",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "KEEP-看板：查看 magpie 已登录账号的余额与额度，附带插件内页面。",
   "type": "module",
   "repository": {
