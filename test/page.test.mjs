@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { startServer } from "../server.mjs";
+import { startServer, FEEDBACK_URL } from "../server.mjs";
 import plugin from "../index.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -173,6 +173,45 @@ function request(port, pathname, { headers = {}, method = "GET", body } = {}) {
 test("插件入口提供 default.server 供 magpie 启动页面服务", () => {
   assert.equal(typeof plugin?.server, "function");
   assert.equal(plugin.id, "keep-token-magpie");
+});
+
+test("页面服务：反馈接口调用系统浏览器打开 GitHub 新建 Issue 页", async () => {
+  const opened = [];
+  const info = await startServer({
+    port: 0,
+    openBrowser: async (url) => {
+      opened.push(url);
+    },
+  });
+  const port = info.port;
+  try {
+    const pageRes = await request(port, "/", { headers: { "sec-fetch-mode": "navigate" } });
+    const key = (await pageRes.text()).match(/<meta name="magpie-key" content="([^"]+)"/)?.[1];
+    assert.ok(key && key.length > 10);
+
+    const noAuth = await request(port, "/api/feedback", { method: "POST" });
+    assert.equal(noAuth.status, 401);
+
+    const wrongMethod = await request(port, "/api/feedback", {
+      headers: { "x-plugin-key": key },
+    });
+    assert.equal(wrongMethod.status, 405);
+
+    const ok = await request(port, "/api/feedback", {
+      method: "POST",
+      headers: { "x-plugin-key": key },
+    });
+    assert.equal(ok.status, 200);
+    assert.match(FEEDBACK_URL, /^https:\/\/github\.com\/lucky6star9\/keep-token\/issues\/new\?title=%E3%80%8C%E5%8A%9F%E8%83%BD%E5%8F%8D%E9%A6%88%E3%80%8D&body=/);
+    assert.match(decodeURIComponent(FEEDBACK_URL), /title=「功能反馈」&body=### 功能反馈/);
+    assert.match(decodeURIComponent(FEEDBACK_URL), /\*\*标题填写规范\*\*/);
+    assert.match(decodeURIComponent(FEEDBACK_URL), /功能反馈：具体需求/);
+    assert.match(decodeURIComponent(FEEDBACK_URL), /例如：希望看板支持导出 CSV/);
+    assert.deepEqual(await ok.json(), { ok: true, url: FEEDBACK_URL });
+    assert.deepEqual(opened, [FEEDBACK_URL]);
+  } finally {
+    await info.close();
+  }
 });
 
 test("页面服务：静态页注入口令、API 鉴权与余额查询", async () => {
@@ -417,6 +456,7 @@ test("构建产物：页面脚本兼容 magpie 的沙箱 iframe（非 module、�
   assert.match(css, /\.search-icon\s*\{[\s\S]*?align-items:\s*center/);
   assert.match(css, /\.search-icon svg\s*\{[\s\S]*?width:\s*16px;[\s\S]*?height:\s*16px/);
   assert.match(html, /id="printCard"/);
+  assert.match(html, /id="live"[\s\S]*?<\/button>\s*<a id="feedback"[\s\S]*?href="https:\/\/github\.com\/lucky6star9\/keep-token\/issues\/new\?title=%E3%80%8C%E5%8A%9F%E8%83%BD%E5%8F%8D%E9%A6%88%E3%80%8D&amp;body=[^"]+"[\s\S]*?target="_blank"/);
   assert.match(html, /id="printModal"/);
   assert.doesNotMatch(html, /printDownload|下载小卡|下载 PNG/);
   assert.match(html, /data-usage-period="today"/);

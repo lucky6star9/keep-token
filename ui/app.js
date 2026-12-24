@@ -36,6 +36,7 @@ const els = {
   updated: document.getElementById("updated"),
   refresh: document.getElementById("refresh"),
   live: document.getElementById("live"),
+  feedback: document.getElementById("feedback"),
   search: document.getElementById("search"),
   provider: document.getElementById("provider"),
   sort: document.getElementById("sort"),
@@ -1447,8 +1448,8 @@ function renderUsageRanking() {
     els.usageRanking.replaceChildren(panelSkeleton(5));
     return;
   }
-  const providers = sortUsageRows(data.providers).slice(0, 10);
-  const accounts = sortUsageRows(data.accounts).slice(0, 12);
+  const providers = sortUsageRows(data.providers);
+  const accounts = sortUsageRows(data.accounts);
   if (providers.length === 0 && accounts.length === 0) {
     els.usageRanking.replaceChildren(panelMessage("暂无用量的聚合数据"));
     return;
@@ -1636,7 +1637,7 @@ function renderQuotaTrend() {
   els.quotaTrend.replaceChildren(
     h(
       "div",
-      "dash-scroll",
+      "dash-wrap",
       h("div", "trend-table", table),
     ),
   );
@@ -1699,7 +1700,7 @@ function renderAccountStatus() {
     ["供应商", "账号", "登录类型", "账号状态", "额度状态", "套餐"],
     rows,
   );
-  els.accountStatus.replaceChildren(h("div", "dash-scroll", table));
+  els.accountStatus.replaceChildren(h("div", "dash-wrap", table));
 }
 
 function renderModels() {
@@ -1772,7 +1773,7 @@ function renderModels() {
     ["模型", "供应商", "请求", "Token", "费用", "占比"],
     tableRows,
   );
-  els.modelUsage.replaceChildren(h("div", "dash-scroll", table));
+  els.modelUsage.replaceChildren(h("div", "dash-wrap", table));
 }
 
 function renderDashboard() {
@@ -2289,6 +2290,32 @@ els.live.addEventListener("click", () => {
   loadRequests();
   loadUsage();
   loadQuotaHistory();
+});
+els.feedback?.addEventListener("click", async (event) => {
+  // 桌面 magpie 的页面在沙箱 iframe 里，target="_blank" 不会打开系统浏览器；
+  // 本机页面改由本地服务调起默认浏览器，浏览器 / magpie web 下保留原生链接。
+  const host = String(location.hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
+  const local =
+    !host || host === "localhost" || host.endsWith(".localhost") || host === "::1" || /^127\./.test(host);
+  if (!local) return;
+  event.preventDefault();
+  const url = els.feedback.href;
+  try {
+    const response = await fetch("/api/feedback", {
+      method: "POST",
+      headers: { "x-plugin-key": PAGE_KEY },
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  } catch {
+    const opened = window.open(url, "_blank", "noopener,noreferrer");
+    if (!opened && els.notice) {
+      els.notice.hidden = false;
+      els.notice.replaceChildren(
+        h("span", "", "未能自动打开浏览器，请手动访问："),
+        h("span", "", url),
+      );
+    }
+  }
 });
 els.search.addEventListener("input", () => {
   state.query = els.search.value;

@@ -7,6 +7,7 @@
 
 import { createServer } from "node:http";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -21,6 +22,54 @@ const UI_ROOT = path.join(ROOT, "ui");
 const SERVICE_ID = "keep-token-magpie-balance";
 const DEFAULT_PORT = 3478;
 const DEFAULT_RETRY_MS = 8000;
+const FEEDBACK_TITLE = "「功能反馈」";
+const FEEDBACK_BODY = [
+  "### 功能反馈",
+  "",
+  "**标题填写规范**",
+  "标题请写成「功能反馈：具体需求」，例如：`功能反馈：用量排行支持导出 CSV`；不要只保留「功能反馈」，也不要只写「建议」「优化」这类笼统字样。",
+  "",
+  "**想解决什么问题 / 希望新增或改进什么功能**",
+  "<!-- 例如：希望看板支持导出 CSV，方便做月度汇总 -->",
+  "",
+  "**使用场景**",
+  "<!-- 例如：每月月底需要把各账号的用量和费用整理成表格汇报 -->",
+  "",
+  "**期望效果**",
+  "<!-- 例如：在「用量排行」右上角加「导出」按钮 -->",
+  "",
+  "**补充信息**",
+  "<!-- 可附上截图、配置或相关链接 -->",
+  "",
+].join("\n");
+export const FEEDBACK_URL =
+  "https://github.com/lucky6star9/keep-token/issues/new" +
+  `?title=${encodeURIComponent(FEEDBACK_TITLE)}` +
+  `&body=${encodeURIComponent(FEEDBACK_BODY)}`;
+
+// 用系统默认浏览器打开外部链接。插件的页面运行在 magpie 的沙箱 iframe 里，
+// target="_blank" / window.open 在桌面 WebView 中不会弹出窗口，所以由本机服务代开。
+function openInBrowser(url) {
+  const opts = { stdio: "ignore", detached: true, windowsHide: true };
+  let child;
+  if (process.platform === "win32") {
+    child = spawn("cmd.exe", ["/d", "/c", "start", '""', `"${url}"`], {
+      ...opts,
+      windowsVerbatimArguments: true,
+    });
+  } else if (process.platform === "darwin") {
+    child = spawn("open", [url], opts);
+  } else {
+    child = spawn("xdg-open", [url], opts);
+  }
+  return new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("spawn", () => {
+      child.unref();
+      resolve();
+    });
+  });
+}
 const PKG = (() => {
   try {
     return JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8"));
@@ -95,6 +144,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * @param {string} [options.configDir] magpie 配置目录（由插件宿主 input.directory 传入）
  * @param {string} [options.baseUrl] 覆盖 magpie 网关地址
  * @param {Function} [options.fetchImpl] 测试注入的 fetch
+ * @param {Function} [options.openBrowser] 测试注入的外部链接打开函数
  * @param {number} [options.retryMs] 端口被占用时的重试窗口
  */
 export async function startServer({
@@ -102,6 +152,7 @@ export async function startServer({
   configDir,
   baseUrl,
   fetchImpl,
+  openBrowser = openInBrowser,
   retryMs = DEFAULT_RETRY_MS,
 } = {}) {
   const envPort = normalizePort(
@@ -324,6 +375,19 @@ export async function startServer({
             }
           }
           return send(req, res, 405, { error: "method not allowed" });
+        }
+        if (pathname === "/api/feedback") {
+          if (req.method !== "POST") {
+            return send(req, res, 405, { error: "method not allowed" });
+          }
+          try {
+            await openBrowser(FEEDBACK_URL);
+            return send(req, res, 200, { ok: true, url: FEEDBACK_URL });
+          } catch (err) {
+            return send(req, res, 500, {
+              error: `无法打开系统浏览器：${String(err?.message || err)}`,
+            });
+          }
         }
         if (pathname === "/api/usage") {
           if (req.method !== "GET") {

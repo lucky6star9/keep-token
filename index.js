@@ -28,8 +28,6 @@ async function startPageService(input = {}, options = {}) {
   return { ok: true, port: info.port };
 }
 
-export const KeepTokenRemindPlugin = async () => ({});
-
 export default {
   id: "keep-token-magpie",
   server: startPageService,
