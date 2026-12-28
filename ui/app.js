@@ -364,21 +364,34 @@ function splitWindows(account) {
   return { main: all, aside: [] };
 }
 
+/**
+ * 额度窗口的剩余额度（数值）。
+ * magpie 的 amount 是已用额度（amount/limit 对应 used 百分比），剩余 = limit - amount；
+ * 但当已用为 0 时 magpie 可能不返回 amount（如 WorkBuddy 的 0 / 3400），
+ * 这时按 remaining 百分比（或 display 里的「已用 / 总量」）推算剩余，避免直接把「0 / 3400」当成余额。
+ */
 function windowRemainingBalance(win) {
-  if (
-    typeof win.amount !== "number" ||
-    typeof win.limit !== "number" ||
-    !Number.isFinite(win.amount) ||
-    !Number.isFinite(win.limit) ||
-    win.limit <= 0
-  ) {
+  if (typeof win?.limit !== "number" || !Number.isFinite(win.limit) || win.limit <= 0) {
     return null;
   }
-  const amountPct = (win.amount / win.limit) * 100;
-  const amountIsUsed =
-    (typeof win.used === "number" && Math.abs(win.used - amountPct) <= 1.5) ||
-    (typeof win.remaining === "number" && Math.abs(win.remaining - (100 - amountPct)) <= 1.5);
-  return amountIsUsed ? Math.max(0, win.limit - win.amount) : win.amount;
+  if (typeof win.amount === "number" && Number.isFinite(win.amount)) {
+    const amountPct = (win.amount / win.limit) * 100;
+    const amountIsUsed =
+      (typeof win.used === "number" && Math.abs(win.used - amountPct) <= 1.5) ||
+      (typeof win.remaining === "number" && Math.abs(win.remaining - (100 - amountPct)) <= 1.5);
+    return amountIsUsed ? Math.max(0, win.limit - win.amount) : win.amount;
+  }
+  const pct = remainingPercent(win);
+  if (pct !== null) return Math.max(0, (win.limit * pct) / 100);
+  if (win.display) {
+    const pair = String(win.display).match(/([\d,.]+)\s*\/\s*([\d,.]+)/);
+    if (pair) {
+      const used = parseNumberText(pair[1]);
+      const limit = parseNumberText(pair[2]);
+      if (used !== null && limit !== null && limit > 0) return Math.max(0, limit - used);
+    }
+  }
+  return null;
 }
 
 function windowDisplay(win) {
@@ -632,8 +645,10 @@ function windowLine(win) {
   } else if (typeof win.used === "number") {
     bits.push(`已用 ${Math.round(win.used * 10) / 10}%`);
   }
-  if (win.resetsAt) bits.push(`重置 ${formatDateTime(win.resetsAt)}`);
-  else if (win.runsOutAt) bits.push(`预计耗尽 ${formatDateTime(win.runsOutAt)}`);
+  const resetText = win.resetsAt ? formatDateTime(win.resetsAt) : "";
+  const runsOutText = win.runsOutAt ? formatDateTime(win.runsOutAt) : "";
+  if (resetText) bits.push(`重置 ${resetText}`);
+  if (runsOutText && runsOutText !== resetText) bits.push(`预计耗尽 ${runsOutText}`);
   return `${name}：${bits.join(" · ")}`;
 }
 
@@ -664,19 +679,50 @@ function pickPrimaryWindow(account, hero) {
   return main.find((win) => win.text && win.display) || null;
 }
 
-function accountTiming(account, primary) {
-  const { main, aside } = splitWindows(account);
-  const ordered = [];
-  for (const win of [primary, ...main, ...aside]) {
-    if (win && !ordered.includes(win)) ordered.push(win);
+/**
+ * 单个额度窗口的「重置/耗尽/过期」时间：有 resetsAt 用重置时间，
+ * 没有时退回 runsOutAt（预计耗尽/过期时间）。
+ */
+function windowTiming(win) {
+  if (!win) return null;
+  const name = win.name || win.model || win.family || "额度";
+  if (win.resetsAt) {
+    const time = Date.parse(win.resetsAt);
+    if (Number.isFinite(time)) {
+      return { label: "重置", value: win.resetsAt, time, title: "重置时间", name };
+    }
   }
-  for (const win of ordered) {
-    if (win.resetsAt) return { label: "重置", value: win.resetsAt, title: "重置时间" };
-  }
-  for (const win of ordered) {
-    if (win.runsOutAt) return { label: "耗尽", value: win.runsOutAt, title: "预计耗尽时间" };
+  if (win.runsOutAt) {
+    const time = Date.parse(win.runsOutAt);
+    if (Number.isFinite(time)) {
+      return { label: "耗尽", value: win.runsOutAt, time, title: "预计耗尽时间", name };
+    }
   }
   return null;
+}
+
+/**
+ * 账号的「重置/耗尽/过期」时间：汇总所有额度窗口（含 aside 窗口），
+ * 每个窗口取自己的重置或耗尽时间，多个窗口时取最早发生且尚未过去的那一个
+ * （例如 WorkBuddy 的 Extra credits 12-29 00:00 早于 Total credits 重置的 12-31 23:59，显示 12-29 00:00）；
+ * 全部已过去时取最近过去的一个。
+ */
+function accountTiming(account) {
+  const { main, aside } = splitWindows(account);
+  const ordered = [];
+  for (const win of [...main, ...aside]) {
+    if (win && !ordered.includes(win)) ordered.push(win);
+  }
+  const items = ordered.map(windowTiming).filter(Boolean);
+  if (items.length === 0) return null;
+  const now = Date.now();
+  const future = items.filter((item) => item.time >= now);
+  if (future.length > 0) {
+    future.sort((a, b) => a.time - b.time);
+    return future[0];
+  }
+  items.sort((a, b) => b.time - a.time);
+  return items[0];
 }
 
 function accountKey(account) {
@@ -756,7 +802,7 @@ function renderListRow(account) {
   const label = displayLabel(account);
   const hero = heroValue(account);
   const primary = pickPrimaryWindow(account, hero);
-  const timing = accountTiming(account, primary);
+  const timing = accountTiming(account);
 
   const actionCell = h("span", "list-actions", createPinButton(key, isPinned));
   const providerCell = h("span", "list-provider", providerChip(account) || "—");
@@ -781,7 +827,9 @@ function renderListRow(account) {
     "list-timing",
     timing ? formatDateTime(timing.value) : "—",
   );
-  timingCell.title = timing ? `${timing.title}：${formatDateTime(timing.value)}` : "无重置或耗尽时间";
+  timingCell.title = timing
+    ? `${timing.title}：${formatDateTime(timing.value)}（${timing.name}）`
+    : "无重置或耗尽时间";
 
   const refreshCell = h(
     "span",
@@ -855,11 +903,10 @@ function windowRemainingValue(win) {
     const n = parseNumberText(win.balanceText);
     if (n !== null) return Math.max(0, n);
   }
-  if (typeof win.limit === "number" && Number.isFinite(win.limit)) {
-    if (typeof win.amount === "number" && Number.isFinite(win.amount)) {
-      // magpie 的 amount 表示已用，剩余 = limit - amount
-      return Math.max(0, win.limit - win.amount);
-    }
+  if (typeof win.limit === "number" && Number.isFinite(win.limit) && win.limit > 0) {
+    // 与列表显示一致：有 amount 用 limit - amount，缺失时按剩余百分比 / display 推算
+    const remaining = windowRemainingBalance(win);
+    if (remaining !== null) return remaining;
     return win.limit;
   }
   if (win.display) {
@@ -910,25 +957,10 @@ function pointsSortValue(account) {
   return parseNumberText(account.balance);
 }
 
-/** 重置时间：取最近的 resetsAt；没有时退回 runsOutAt，保证仍有先后顺序。 */
+/** 重置时间排序：与列表「重置/耗尽/过期」列的显示值保持一致。 */
 function resetSortValue(account) {
-  const { main, aside } = splitWindows(account);
-  const windows = [...main, ...aside];
-  let best = null;
-  for (const win of windows) {
-    if (!win.resetsAt) continue;
-    const t = Date.parse(win.resetsAt);
-    if (!Number.isFinite(t)) continue;
-    best = best === null ? t : Math.min(best, t);
-  }
-  if (best !== null) return best;
-  for (const win of windows) {
-    if (!win.runsOutAt) continue;
-    const t = Date.parse(win.runsOutAt);
-    if (!Number.isFinite(t)) continue;
-    best = best === null ? t : Math.min(best, t);
-  }
-  return best;
+  const timing = accountTiming(account);
+  return timing ? timing.time : null;
 }
 
 const SORT_GETTERS = {

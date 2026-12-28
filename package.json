@@ -1,6 +1,6 @@
 {
   "name": "keep-token-magpie",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "KEEP-看板：magpie 账号余额、额度、今日签到与 Token 用量看板插件，含插件内页面、数据看板与可打印小票。",
   "type": "module",
   "repository": {
