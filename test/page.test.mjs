@@ -177,8 +177,10 @@ test("插件入口提供 default.server 供 magpie 启动页面服务", () => {
 
 test("页面服务：反馈接口调用系统浏览器打开 GitHub 新建 Issue 页", async () => {
   const opened = [];
+  const configDir = await mkdtemp(path.join(os.tmpdir(), "magpie-page-feedback-"));
   const info = await startServer({
     port: 0,
+    configDir,
     openBrowser: async (url) => {
       opened.push(url);
     },
@@ -211,13 +213,16 @@ test("页面服务：反馈接口调用系统浏览器打开 GitHub 新建 Issue
     assert.deepEqual(opened, [FEEDBACK_URL]);
   } finally {
     await info.close();
+    await rm(configDir, { recursive: true, force: true });
   }
 });
 
 test("页面服务：静态页注入口令、API 鉴权与余额查询", async () => {
   const seen = [];
+  const configDir = await mkdtemp(path.join(os.tmpdir(), "magpie-page-auth-"));
   const info = await startServer({
     port: 0,
+    configDir,
     baseUrl: "http://magpie.test",
     fetchImpl: makeFetchMock(seen),
   });
@@ -365,6 +370,7 @@ test("页面服务：静态页注入口令、API 鉴权与余额查询", async (
     assert.equal(missing.status, 404);
   } finally {
     await info.close();
+    await rm(configDir, { recursive: true, force: true });
   }
 });
 

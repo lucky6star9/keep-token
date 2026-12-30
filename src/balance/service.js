@@ -1,8 +1,26 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
 import { createMagpieClient } from "./client.js";
-import { resolveMagpieBaseUrl, normalizeBaseUrl, DEFAULT_TIMEOUT_MS } from "./config.js";
+import { getMagpieConfigDir, resolveMagpieBaseUrl, normalizeBaseUrl, DEFAULT_TIMEOUT_MS } from "./config.js";
 import { applyCheckins, loadCheckinIndex } from "./checkin.js";
 import { joinAccountsAndQuotas, summarize } from "./normalize.js";
 import { loadProviderIcons } from "./provider-icons.js";
+
+async function loadHiddenOrOffProviders(configDir, env) {
+  try {
+    const dir = configDir ?? getMagpieConfigDir(env);
+    const raw = JSON.parse(await readFile(path.join(dir, "providers.json"), "utf8"));
+    const list = Array.isArray(raw?.providers) ? raw.providers : [];
+    return new Set(
+      list
+        .filter((item) => item && item.id && (item.hidden === true || item.off === true))
+        .map((item) => String(item.id)),
+    );
+  } catch {
+    return new Set();
+  }
+}
 
 /**
  * 获取 magpie 中所有已登录账号（含禁用的和 API Key）及其余额/额度。
@@ -37,9 +55,11 @@ export async function getBalances({
     loadProviderIcons({ configDir, env }),
   ]);
 
-  const { accounts: joined, unmatchedQuotas } = joinAccountsAndQuotas(accountsRaw, quotasRaw);
+  const { accounts: joined } = joinAccountsAndQuotas(accountsRaw, quotasRaw);
 
-  let accounts = joined;
+  // magpie providers.json 中标记 hidden 或 off 的供应商不进入看板（避免历史勾选或孤儿额度把它们带回来）。
+  const hiddenOrOffProviders = await loadHiddenOrOffProviders(configDir, env);
+  let accounts = joined.filter((account) => !hiddenOrOffProviders.has(account.provider));
   if (provider) accounts = accounts.filter((account) => account.provider === provider);
   if (enabledOnly) accounts = accounts.filter((account) => account.enabled !== false);
 

@@ -111,3 +111,29 @@ test("loadCheckinIndex 能读取真实目录中的两个文件，缺文件时返
 test("todayString 使用本地日期", () => {
   assert.equal(todayString(new Date(2026, 11, 21, 23, 59)), "2026-12-21");
 });
+
+test("按 plugin-providers.json 区分不支持签到与今日未签", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "keep-checkin-cap-"));
+  try {
+    await writeFile(path.join(dir, "logins.json"), JSON.stringify([
+      { agent: "plugin:workbuddy", home: "workbuddy", user: "陈🌟🌟" },
+    ]), "utf8");
+    await writeFile(path.join(dir, "plugin-checkin.json"), JSON.stringify({}), "utf8");
+    await writeFile(path.join(dir, "plugin-providers.json"), JSON.stringify([
+      { id: "workbuddy", checkin: true },
+      { id: "freepi" },
+    ]), "utf8");
+
+    const idx = await loadCheckinIndex({ configDir: dir });
+    assert.equal(describeCheckin({ provider: "codex" }, idx, TODAY).status, "unsupported");
+    assert.equal(describeCheckin({ provider: "freepi" }, idx, TODAY).status, "unsupported");
+    assert.equal(describeCheckin({ provider: "workbuddy", user: "陈🌟🌟" }, idx, TODAY).status, "missing");
+
+    // plugin-providers.json 缺失时退回原有兜底，不误判为不支持
+    await rm(path.join(dir, "plugin-providers.json"));
+    const fallbackIdx = await loadCheckinIndex({ configDir: dir });
+    assert.equal(describeCheckin({ provider: "codex" }, fallbackIdx, TODAY).status, "none");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

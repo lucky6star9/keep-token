@@ -9,12 +9,14 @@ import { createServer } from "node:http";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getMagpieConfigDir } from "./src/balance/config.js";
 import { getBalances } from "./src/balance/service.js";
 import { getRecentRequests } from "./src/balance/recent-requests.js";
+import { getSkillsSnapshot, updateSkillNote } from "./src/balance/skills.js";
+import { getMcpSnapshot, updateMcpNote } from "./src/balance/mcp.js";
 import { getUsageSnapshot, getQuotaHistorySnapshot } from "./src/balance/usage.js";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -69,6 +71,85 @@ function openInBrowser(url) {
       resolve();
     });
   });
+}
+// 在系统文件管理器里打开本地目录（Skill 来源目录）。
+function openLocalFolder(dir) {
+  const opts = { stdio: "ignore", detached: true, windowsHide: true };
+  let child;
+  if (process.platform === "win32") {
+    child = spawn("explorer.exe", [String(dir)], opts);
+  } else if (process.platform === "darwin") {
+    child = spawn("open", [String(dir)], opts);
+  } else {
+    child = spawn("xdg-open", [String(dir)], opts);
+  }
+  return new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("spawn", () => {
+      child.unref();
+      resolve();
+    });
+  });
+}
+
+function safeRefPart(ref) {
+  const raw = String(ref || "").trim();
+  if (!raw) return "HEAD";
+  const segments = raw.split("/").filter(Boolean);
+  if (!segments.length || segments.some((seg) => seg === "." || seg === ".." || /[\s\\?#\u0000-\u001f]/.test(seg))) return "HEAD";
+  return segments.map((seg) => encodeURIComponent(seg)).join("/");
+}
+
+function encodeSubPath(value) {
+  const segments = String(value || "")
+    .split("/")
+    .filter(Boolean);
+  if (segments.some((seg) => seg === "." || seg === ".." || /[\s\\?#]/.test(seg))) return null;
+  return segments.map((seg) => encodeURIComponent(seg)).join("/");
+}
+
+function buildGithubSkillUrl(source) {
+  const repo = String(source?.repo || "").trim();
+  if (!/^[A-Za-z0-9-_.]+\/[A-Za-z0-9-_.]+$/.test(repo)) return "";
+  const pathPart = encodeSubPath(source?.path);
+  if (pathPart === null) return "";
+  const ref = safeRefPart(source?.ref);
+  if (pathPart) return `https://github.com/${repo}/tree/${ref}/${pathPart}`;
+  return ref === "HEAD" ? `https://github.com/${repo}` : `https://github.com/${repo}/tree/${ref}`;
+}
+
+function buildGitSkillUrl(source) {
+  const rawRepo = String(source?.repo || "").trim();
+  let base = "";
+  const scp = rawRepo.match(/^([A-Za-z0-9_.-]+)@([A-Za-z0-9.-]+):(.+)$/);
+  if (scp) {
+    const sub = encodeSubPath(scp[3].replace(/\.git$/i, ""));
+    if (!sub) return "";
+    base = `https://${scp[2]}/${sub}`;
+  } else {
+    try {
+      const url = new URL(rawRepo);
+      if (url.protocol === "ssh:") {
+        base = `https://${url.host}${url.pathname}`.replace(/\/+$/, "").replace(/\.git$/i, "");
+      } else {
+        if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+        url.username = "";
+        url.password = "";
+        url.search = "";
+        url.hash = "";
+        base = url.toString().replace(/\/+$/, "").replace(/\.git$/i, "");
+      }
+    } catch {
+      return "";
+    }
+  }
+  if (new URL(base).hostname.toLowerCase() === "github.com") {
+    const pathPart = encodeSubPath(source?.path);
+    if (pathPart === null) return "";
+    const ref = safeRefPart(source?.ref);
+    return pathPart ? `${base}/tree/${ref}/${pathPart}` : ref === "HEAD" ? base : `${base}/tree/${ref}`;
+  }
+  return base;
 }
 const PKG = (() => {
   try {
@@ -145,6 +226,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * @param {string} [options.baseUrl] 覆盖 magpie 网关地址
  * @param {Function} [options.fetchImpl] 测试注入的 fetch
  * @param {Function} [options.openBrowser] 测试注入的外部链接打开函数
+ * @param {Function} [options.openFolder] 测试注入的本地目录打开函数
  * @param {number} [options.retryMs] 端口被占用时的重试窗口
  */
 export async function startServer({
@@ -153,6 +235,7 @@ export async function startServer({
   baseUrl,
   fetchImpl,
   openBrowser = openInBrowser,
+  openFolder = openLocalFolder,
   retryMs = DEFAULT_RETRY_MS,
 } = {}) {
   const envPort = normalizePort(
@@ -467,6 +550,146 @@ export async function startServer({
             return send(req, res, status, {
               error: String(err?.message || err),
               code: err?.code || "REQUEST_QUERY_FAILED",
+            });
+          }
+        }
+        if (pathname === "/api/skills") {
+          if (req.method !== "GET") {
+            return send(req, res, 405, { error: "method not allowed" });
+          }
+          try {
+            const result = await getSkillsSnapshot({ configDir });
+            return send(req, res, 200, result);
+          } catch (err) {
+            return send(req, res, 500, {
+              error: String(err?.message || err),
+              code: "SKILLS_QUERY_FAILED",
+            });
+          }
+        }
+        if (pathname === "/api/mcp") {
+          if (req.method !== "GET") {
+            return send(req, res, 405, { error: "method not allowed" });
+          }
+          try {
+            const result = await getMcpSnapshot({ configDir });
+            return send(req, res, 200, result);
+          } catch (err) {
+            return send(req, res, 500, {
+              error: String(err?.message || err),
+              code: "MCP_QUERY_FAILED",
+            });
+          }
+        }
+        if (pathname === "/api/skills/note") {
+          if (req.method !== "POST") {
+            return send(req, res, 405, { error: "method not allowed" });
+          }
+          try {
+            const body = await readJsonBody(req);
+            const saved = await updateSkillNote({
+              name: body?.name,
+              note: body?.note,
+              configDir,
+            });
+            return send(req, res, 200, { ok: true, ...saved });
+          } catch (err) {
+            return send(req, res, err?.status || 500, {
+              error: String(err?.message || err),
+              code: "SKILL_NOTE_SAVE_FAILED",
+            });
+          }
+        }
+        if (pathname === "/api/skills/open") {
+          if (req.method !== "POST") {
+            return send(req, res, 405, { error: "method not allowed" });
+          }
+          try {
+            const body = await readJsonBody(req);
+            const name = typeof body?.name === "string" ? body.name.trim() : "";
+            if (!name) return send(req, res, 400, { error: "缺少 Skill 名称" });
+            const snapshot = await getSkillsSnapshot({ configDir });
+            const skill = snapshot.skills.find((item) => item.name === name);
+            if (!skill) return send(req, res, 404, { error: `Skill「${name}」不存在` });
+            const source = skill.source || {};
+            if (source.kind === "github" || source.kind === "git") {
+              const url = source.kind === "git" ? buildGitSkillUrl(source) : buildGithubSkillUrl(source);
+              if (!url) {
+                return send(req, res, 400, {
+                  error: source.kind === "git" ? "这个 Skill 的 Git 地址无效" : "这个 Skill 的 GitHub 地址无效",
+                });
+              }
+              await openBrowser(url);
+              return send(req, res, 200, { ok: true, type: source.kind, target: url });
+            }
+            const dir = source.dir || skill.localPath;
+            if (!dir) return send(req, res, 404, { error: "这个 Skill 没有本地目录" });
+            try {
+              await access(dir);
+            } catch {
+              return send(req, res, 404, { error: `本地目录不存在：${dir}` });
+            }
+            await openFolder(dir);
+            return send(req, res, 200, { ok: true, type: "local", target: dir });
+          } catch (err) {
+            return send(req, res, 500, {
+              error: `无法打开：${String(err?.message || err)}`,
+            });
+          }
+        }
+        if (pathname === "/api/mcp/note") {
+          if (req.method !== "POST") {
+            return send(req, res, 405, { error: "method not allowed" });
+          }
+          try {
+            const body = await readJsonBody(req);
+            const saved = await updateMcpNote({
+              name: body?.name,
+              note: body?.note,
+              configDir,
+            });
+            return send(req, res, 200, { ok: true, ...saved });
+          } catch (err) {
+            return send(req, res, err?.status || 500, {
+              error: String(err?.message || err),
+              code: "MCP_NOTE_SAVE_FAILED",
+            });
+          }
+        }
+        if (pathname === "/api/mcp/open") {
+          if (req.method !== "POST") {
+            return send(req, res, 405, { error: "method not allowed" });
+          }
+          try {
+            const body = await readJsonBody(req);
+            const name = typeof body?.name === "string" ? body.name.trim() : "";
+            if (!name) return send(req, res, 400, { error: "缺少 MCP 服务器名称" });
+            const snapshot = await getMcpSnapshot({ configDir });
+            const server = snapshot.servers.find((item) => item.name === name);
+            if (!server) return send(req, res, 404, { error: `MCP 服务器「${name}」不存在` });
+            if (server.transport === "http") {
+              const url = String(server.url || "");
+              if (!/^https?:\/\//i.test(url)) {
+                return send(req, res, 400, { error: "这个 MCP 服务器没有可打开的 HTTP 地址" });
+              }
+              await openBrowser(url);
+              return send(req, res, 200, { ok: true, type: "http", target: url });
+            }
+            const command = String(server.command || "");
+            if (!command || !path.isAbsolute(command)) {
+              return send(req, res, 400, { error: "这个命令不是本地文件，无法打开所在目录" });
+            }
+            try {
+              await access(command);
+            } catch {
+              return send(req, res, 404, { error: `命令文件不存在：${command}` });
+            }
+            const folder = path.dirname(command);
+            await openFolder(folder);
+            return send(req, res, 200, { ok: true, type: "folder", target: folder });
+          } catch (err) {
+            return send(req, res, 500, {
+              error: `无法打开：${String(err?.message || err)}`,
             });
           }
         }

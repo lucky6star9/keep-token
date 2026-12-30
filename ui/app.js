@@ -46,6 +46,8 @@ const els = {
   requestsContent: document.getElementById("requestsContent"),
   requestsMeta: document.getElementById("requestsMeta"),
   dashboardTabs: document.getElementById("dashboardTabs"),
+  capabilityTabs: document.getElementById("capabilityTabs"),
+  capabilityRefresh: document.getElementById("capabilityRefresh"),
   printCard: document.getElementById("printCard"),
   printModal: document.getElementById("printModal"),
   printClose: document.getElementById("printClose"),
@@ -64,6 +66,10 @@ const els = {
   accountStatusMeta: document.getElementById("accountStatusMeta"),
     modelUsage: document.getElementById("modelUsage"),
   modelsMeta: document.getElementById("modelsMeta"),
+  skillsList: document.getElementById("skillsList"),
+  skillsMeta: document.getElementById("skillsMeta"),
+  mcpList: document.getElementById("mcpList"),
+  mcpMeta: document.getElementById("mcpMeta"),
 };
 
 const state = {
@@ -82,6 +88,7 @@ const state = {
   requestsLoading: false,
   requestsError: "",
   activeTab: "overview",
+  activeCapabilityTab: "skills",
   printModalOpen: false,
   usage: null,
   usageLoading: false,
@@ -93,6 +100,12 @@ const state = {
   quotaHistory: null,
   quotaHistoryLoading: false,
   quotaHistoryError: "",
+  skills: null,
+  skillsLoading: false,
+  skillsError: "",
+  mcp: null,
+  mcpLoading: false,
+  mcpError: "",
 };
 
 const PREFS_KEY = "hao-xin:view-prefs:v1";
@@ -201,6 +214,7 @@ const CHECKIN_LABELS = {
   failed: "失败",
   missing: "未签到",
   inactive: "无活动",
+  unsupported: "—",
   none: "—",
   unknown: "—",
 };
@@ -224,6 +238,9 @@ const ICON_PATHS = {
   list: '<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   rotate: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
+  copy: '<rect width="12" height="12" x="9" y="9" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  external: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
 };
 
 function createIcon(name) {
@@ -610,7 +627,8 @@ function statusBadge(status) {
 }
 
 function checkinDetail(checkin) {
-  if (!checkin || checkin.status === "none") return "该供应商没有每日签到活动，或 magpie 未记录";
+  if (!checkin || checkin.status === "none") return "未找到该供应商的签到记录";
+  if (checkin.status === "unsupported") return "该供应商不支持每日签到";
   const label = CHECKIN_LABELS[checkin.status] || "未知";
   const bits = [label];
   if (checkin.credit) bits.push(`+${checkin.credit} 积分`);
@@ -1808,14 +1826,902 @@ function renderModels() {
   els.modelUsage.replaceChildren(h("div", "dash-wrap", table));
 }
 
+const SKILL_SOURCE_LABELS = {
+  github: "GitHub",
+  git: "Git",
+  home: "本地目录",
+  folder: "本地目录",
+  other: "其他",
+  unknown: "未知",
+};
+
+const SKILL_AGENT_CHIP_LIMIT = 4;
+
+function buildAgentChips(agents) {
+  const cell = h("span", "agent-chips");
+  const list = Array.isArray(agents) ? agents : [];
+  for (const agent of list.slice(0, SKILL_AGENT_CHIP_LIMIT)) {
+    cell.append(h("span", "agent-chip", agent));
+  }
+  if (list.length > SKILL_AGENT_CHIP_LIMIT) {
+    cell.append(h("span", "agent-chip more", `+${list.length - SKILL_AGENT_CHIP_LIMIT}`));
+  }
+  if (list.length === 0) cell.append(h("span", "dash-muted", "—"));
+  cell.title = list.length ? `已启用（${list.length}）：${list.join("、")}` : "还没有 Agent 启用";
+  return cell;
+}
+
+function skillSourceText(skill) {
+  const source = skill?.source || {};
+  if (source.kind === "github") return "GitHub";
+  if (source.kind === "home" || source.kind === "folder") return "本地";
+  return SKILL_SOURCE_LABELS[source.kind] || source.detail || "未知";
+}
+
+function skillSourceTitle(skill) {
+  const source = skill?.source || {};
+  const bits = [];
+  if (source.kind === "github") {
+    bits.push(`GitHub 仓库：${source.repo || "—"}`);
+    if (source.ref) bits.push(`分支/标签：${source.ref}`);
+    if (source.path) bits.push(`路径：${source.path}`);
+  } else if (source.kind === "git") {
+    bits.push(`Git 仓库：${source.repo || "—"}`);
+    if (source.ref) bits.push(`分支/标签：${source.ref}`);
+    if (source.path) bits.push(`路径：${source.path}`);
+  } else if (source.kind === "home" || source.kind === "folder") {
+    bits.push(`本地目录：${source.dir || "—"}`);
+  } else {
+    bits.push(`来源：${skillSourceText(skill)}`);
+  }
+  if (skill?.commit) bits.push(`提交：${String(skill.commit).slice(0, 7)}`);
+  return bits.join(" · ");
+}
+
+const SKILL_NOTE_LIMIT = 200;
+
+function normalizeNoteInput(value) {
+  return String(value || "").replace(/\s+/g, " ").trim();
+}
+
+function noteCharCount(value) {
+  return Array.from(value || "").length;
+}
+let skillDetailModal = null;
+let lastSkillDetailFocus = null;
+
+function skillSourceKindLabel(skill) {
+  const kind = skill?.source?.kind;
+  if (kind === "github") return "GitHub 仓库";
+  if (kind === "home" || kind === "folder") return "本地目录";
+  return SKILL_SOURCE_LABELS[kind] || kind || "未知";
+}
+
+function buildSkillDetailRow(label, ...content) {
+  const value = h("div", "skill-detail-value", ...content);
+  return [h("dt", "skill-detail-label", label), h("dd", "skill-detail-row", value)];
+}
+
+async function copyTextToClipboard(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // 继续尝试降级方案
+    }
+  }
+  const helper = document.createElement("textarea");
+  helper.value = text;
+  helper.setAttribute("readonly", "");
+  helper.style.position = "fixed";
+  helper.style.top = "0";
+  helper.style.left = "0";
+  helper.style.opacity = "0";
+  document.body.append(helper);
+  helper.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  helper.remove();
+  return ok;
+}
+
+function createRoundIconButton(iconName, ariaLabel, title) {
+  const button = h("button", "skill-detail-icon-btn");
+  button.type = "button";
+  button.title = title;
+  button.setAttribute("aria-label", ariaLabel);
+  button.append(createIcon(iconName));
+  return button;
+}
+
+async function openSkillSource(skill, button) {
+  if (!skill || !button || button.disabled) return;
+  const originalTitle = button.dataset.idleTitle || button.title;
+  button.dataset.idleTitle = originalTitle;
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/skills/open", {
+      method: "POST",
+      headers: {
+        "x-plugin-key": PAGE_KEY,
+        "content-type": "application/json",
+        accept: "application/json",
+      },
+      body: JSON.stringify({ name: skill.name }),
+    });
+    let body = null;
+    try {
+      body = await response.json();
+    } catch {
+      body = null;
+    }
+    if (!response.ok) throw new Error(body?.error || `打开失败（HTTP ${response.status}）`);
+    button.title = body?.target ? `已打开：${body.target}` : "已打开";
+    button.classList.add("done");
+    setTimeout(() => {
+      button.title = originalTitle;
+      button.classList.remove("done");
+      button.disabled = false;
+    }, 1500);
+  } catch (err) {
+    button.title = `打开失败：${String(err?.message || err)}`;
+    button.classList.add("failed");
+    setTimeout(() => {
+      button.title = originalTitle;
+      button.classList.remove("failed");
+      button.disabled = false;
+    }, 2200);
+  }
+}
+
+function buildSourceValue(skill) {
+  const source = skill?.source || {};
+  const isRemote = source.kind === "github" || source.kind === "git";
+  const openBtn = createRoundIconButton(
+    "external",
+    `打开 ${skill?.name || "Skill"} 的${isRemote ? " Git 地址" : "本地目录"}`,
+    isRemote ? "在系统浏览器中打开 Git 仓库地址" : "在文件管理器中打开本地目录",
+  );
+  openBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    openSkillSource(skill, openBtn);
+  });
+  return h("div", "skill-detail-source-wrap",
+    h("span", "skill-detail-badge", skillSourceKindLabel(skill)),
+    openBtn,
+  );
+}
+
+function buildLocalDirValue(dirPath) {
+  if (!dirPath) return h("span", "dash-muted", "未找到本地目录");
+  const copyBtn = createRoundIconButton("copy", `复制本地目录 ${dirPath}`, "复制本地目录路径");
+  let resetTimer = null;
+  copyBtn.addEventListener("click", async (event) => {
+    event.stopPropagation();
+    const ok = await copyTextToClipboard(dirPath);
+    copyBtn.title = ok ? "已复制" : "复制失败";
+    copyBtn.classList.toggle("done", ok);
+    copyBtn.classList.toggle("failed", !ok);
+    clearTimeout(resetTimer);
+    resetTimer = setTimeout(() => {
+      copyBtn.title = "复制本地目录路径";
+      copyBtn.classList.remove("done", "failed");
+    }, 1500);
+  });
+  return h("div", "skill-detail-copy-wrap",
+    h("span", "skill-detail-mono skill-detail-dir", dirPath),
+    copyBtn,
+  );
+}
+
+function closeSkillDetailModal() {
+  if (!skillDetailModal) return;
+  skillDetailModal.overlay.remove();
+  skillDetailModal = null;
+  document.body.classList.remove("modal-open");
+  if (lastSkillDetailFocus && typeof lastSkillDetailFocus.focus === "function") {
+    lastSkillDetailFocus.focus({ preventScroll: true });
+  }
+  lastSkillDetailFocus = null;
+}
+
+async function saveSkillNote(skill, value, ui) {
+  const trimmed = normalizeNoteInput(value);
+  if (noteCharCount(trimmed) > SKILL_NOTE_LIMIT) {
+    ui.error.textContent = `备注最多 ${SKILL_NOTE_LIMIT} 个字符`;
+    ui.error.hidden = false;
+    return;
+  }
+  if (trimmed === (skill.note || "")) {
+    closeSkillDetailModal();
+    return;
+  }
+  ui.saving = true;
+  ui.textarea.disabled = true;
+  ui.saveBtn.disabled = true;
+  ui.cancelBtn.disabled = true;
+  ui.error.hidden = true;
+  try {
+    const response = await fetch("/api/skills/note", {
+      method: "POST",
+      headers: {
+        "x-plugin-key": PAGE_KEY,
+        "content-type": "application/json",
+        accept: "application/json",
+      },
+      body: JSON.stringify({ name: skill.name, note: trimmed }),
+    });
+    let body = null;
+    try {
+      body = await response.json();
+    } catch {
+      body = null;
+    }
+    if (!response.ok) {
+      throw new Error(body?.error || `保存失败（HTTP ${response.status}）`);
+    }
+    const savedNote = typeof body?.note === "string" ? body.note : trimmed;
+    skill.note = savedNote;
+    const target = (state.skills?.skills || []).find((item) => item.name === skill.name);
+    if (target) target.note = savedNote;
+    ui.saving = false;
+    renderSkills();
+    closeSkillDetailModal();
+  } catch (err) {
+    ui.saving = false;
+    ui.textarea.disabled = false;
+    ui.saveBtn.disabled = false;
+    ui.cancelBtn.disabled = false;
+    ui.error.textContent = `保存失败：${String(err?.message || err)}`;
+    ui.error.hidden = false;
+    ui.textarea.focus();
+  }
+}
+
+function createSkillDetailIcon(skill) {
+  const source = skill?.source || {};
+  const owner = source.kind === "github" ? String(source.repo || "").split("/")[0].trim() : "";
+  const box = h("div", "skill-detail-icon");
+  const showFallback = () => {
+    const letter = String(skill?.name || "?").trim().charAt(0).toUpperCase() || "?";
+    box.replaceChildren(h("span", "skill-detail-icon-letter", letter));
+  };
+  if (owner) {
+    const img = document.createElement("img");
+    img.className = "skill-detail-icon-img";
+    img.alt = "";
+    img.width = 36;
+    img.height = 36;
+    img.referrerPolicy = "no-referrer";
+    img.src = `https://github.com/${encodeURIComponent(owner)}.png?size=96`;
+    img.addEventListener("error", showFallback);
+    box.append(img);
+  } else {
+    showFallback();
+  }
+  return box;
+}
+
+function openSkillDetailModal(skill) {
+  if (!skill) return;
+  closeSkillDetailModal();
+  lastSkillDetailFocus = document.activeElement;
+
+  const source = skill.source || {};
+  const detailRows = [
+    h("dt", "skill-detail-label", "来源"),
+    h("dd", "skill-detail-row", buildSourceValue(skill)),
+  ];
+  if (source.kind === "github") {
+    detailRows.push(...buildSkillDetailRow("仓库", h("span", "skill-detail-mono", source.repo || "—")));
+    if (source.path) detailRows.push(...buildSkillDetailRow("路径", h("span", "skill-detail-mono", source.path)));
+    detailRows.push(...buildSkillDetailRow("本地目录", buildLocalDirValue(skill.localPath)));
+  } else if (source.dir) {
+    detailRows.push(...buildSkillDetailRow("本地目录", buildLocalDirValue(source.dir)));
+  }
+  if (skill.license) {
+    detailRows.push(...buildSkillDetailRow("许可证", h("span", "skill-detail-license", skill.license)));
+  }
+
+  const agents = Array.isArray(skill.agents) ? skill.agents : [];
+  const agentBox = h("div", "skill-detail-agents");
+  if (agents.length === 0) agentBox.append(h("span", "dash-muted", "还没有 Agent 启用"));
+  else agentBox.append(...agents.map((name) => h("span", "agent-chip", name)));
+  detailRows.push(...buildSkillDetailRow("已启用 Agent",
+    h("div", "skill-detail-agent-count", `共 ${agents.length} 个`),
+    agentBox,
+  ));
+
+  const textarea = h("textarea", "skill-detail-note-input");
+  textarea.value = skill.note || "";
+  textarea.rows = 4;
+  textarea.placeholder = "输入备注，留空保存会清除备注…";
+  textarea.setAttribute("aria-label", `编辑 ${skill.name} 的备注`);
+
+  const counter = h("span", "skill-detail-count", `${noteCharCount(skill.note)}/${SKILL_NOTE_LIMIT}`);
+  const error = h("div", "skill-detail-error");
+  error.hidden = true;
+  error.setAttribute("role", "alert");
+
+  const cancelBtn = h("button", "btn skill-detail-btn", "取消");
+  cancelBtn.type = "button";
+  const saveBtn = h("button", "btn primary skill-detail-btn", "保存备注");
+  saveBtn.type = "button";
+  const ui = { textarea, saveBtn, cancelBtn, error, saving: false };
+
+  textarea.addEventListener("input", () => {
+    counter.textContent = `${noteCharCount(textarea.value)}/${SKILL_NOTE_LIMIT}`;
+  });
+  cancelBtn.addEventListener("click", closeSkillDetailModal);
+  saveBtn.addEventListener("click", () => {
+    if (ui.saving) return;
+    saveSkillNote(skill, textarea.value, ui);
+  });
+
+  const noteBlock = h("div", "skill-detail-section",
+    h("div", "skill-detail-section-head",
+      h("span", "skill-detail-label", "备注"),
+      counter,
+    ),
+    textarea,
+    error,
+    h("div", "skill-detail-actions", cancelBtn, saveBtn),
+  );
+
+  const closeBtn = h("button", "skill-detail-close");
+  closeBtn.type = "button";
+  closeBtn.setAttribute("aria-label", "关闭 Skill 详情");
+  closeBtn.title = "关闭";
+  closeBtn.append(createIcon("x"));
+  closeBtn.addEventListener("click", closeSkillDetailModal);
+
+  const dialog = h("div", "skill-detail-dialog");
+  dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
+  dialog.setAttribute("aria-label", `Skill 详情：${skill.name || ""}`);
+  const descText = String(skill.description || "").trim();
+  dialog.append(h("div", "skill-detail-head",
+    h("div", "skill-detail-head-main",
+      createSkillDetailIcon(skill),
+      h("div", "skill-detail-title-wrap",
+        h("div", "skill-detail-title", skill.name || "—"),
+        h("div", "skill-detail-subtitle", "Skill 详情"),
+      ),
+    ),
+    closeBtn,
+  ));
+  if (descText) dialog.append(h("p", "skill-detail-desc", descText));
+  dialog.append(h("dl", "skill-detail-list", detailRows), noteBlock);
+
+  const overlay = h("div", "skill-modal");
+  const backdrop = h("div", "skill-modal-backdrop");
+  overlay.append(backdrop, dialog);
+  overlay.addEventListener("click", (event) => {
+    if (event.target === overlay || event.target === backdrop) closeSkillDetailModal();
+  });
+  document.body.append(overlay);
+  document.body.classList.add("modal-open");
+  skillDetailModal = { overlay, dialog, skill };
+  textarea.focus({ preventScroll: true });
+  textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+}
+
+/** 技能列表「操作」列的编辑按钮：打开该 Skill 的详情与备注编辑弹窗。 */
+function createSkillEditButton(skill) {
+  const button = h("button", "skill-edit-btn");
+  button.type = "button";
+  button.innerHTML =
+    '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M12 20h9"/>' +
+    '<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>' +
+    "</svg>";
+  button.setAttribute("aria-label", `编辑 ${skill.name || "技能"}`);
+  button.title = "查看详情并编辑备注";
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openSkillDetailModal(skill);
+  });
+  return button;
+}
+
+const MCP_NOTE_LIMIT = 200;
+
+function createMcpDetailIcon(server) {
+  const box = h("div", "skill-detail-icon");
+  const showFallback = () => {
+    const letter = String(server?.name || "?").trim().charAt(0).toUpperCase() || "?";
+    box.replaceChildren(h("span", "skill-detail-icon-letter", letter));
+  };
+  if (server?.icon) {
+    const img = document.createElement("img");
+    img.className = "skill-detail-icon-img";
+    img.alt = "";
+    img.width = 36;
+    img.height = 36;
+    img.referrerPolicy = "no-referrer";
+    img.src = server.icon;
+    img.addEventListener("error", showFallback);
+    box.append(img);
+  } else {
+    showFallback();
+  }
+  return box;
+}
+
+async function openMcpEndpoint(server, button) {
+  if (!server || !button || button.disabled) return;
+  const isHttp = server.transport === "http";
+  const originalTitle = button.dataset.idleTitle || button.title;
+  button.dataset.idleTitle = originalTitle;
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/mcp/open", {
+      method: "POST",
+      headers: {
+        "x-plugin-key": PAGE_KEY,
+        "content-type": "application/json",
+        accept: "application/json",
+      },
+      body: JSON.stringify({ name: server.name }),
+    });
+    let body = null;
+    try {
+      body = await response.json();
+    } catch {
+      body = null;
+    }
+    if (!response.ok) throw new Error(body?.error || `打开失败（HTTP ${response.status}）`);
+    button.title = body?.target ? `已打开：${body.target}` : isHttp ? "已打开 MCP 地址" : "已打开命令所在目录";
+    button.classList.add("done");
+    setTimeout(() => {
+      button.title = originalTitle;
+      button.classList.remove("done");
+      button.disabled = false;
+    }, 1500);
+  } catch (err) {
+    button.title = `打开失败：${String(err?.message || err)}`;
+    button.classList.add("failed");
+    setTimeout(() => {
+      button.title = originalTitle;
+      button.classList.remove("failed");
+      button.disabled = false;
+    }, 2200);
+  }
+}
+
+function buildMcpEndpointValue(server) {
+  const isHttp = server.transport === "http";
+  const text = isHttp ? String(server.url || "") : String(server.command || "");
+  if (!text) return h("span", "dash-muted", isHttp ? "未记录 URL" : "未记录命令");
+  const copyBtn = createRoundIconButton(
+    "copy",
+    `复制 MCP ${isHttp ? "地址" : "命令"} ${text}`,
+    isHttp ? "复制 MCP 地址" : "复制命令",
+  );
+  let resetTimer = null;
+  copyBtn.addEventListener("click", async (event) => {
+    event.stopPropagation();
+    const ok = await copyTextToClipboard(text);
+    copyBtn.title = ok ? "已复制" : "复制失败";
+    copyBtn.classList.toggle("done", ok);
+    copyBtn.classList.toggle("failed", !ok);
+    clearTimeout(resetTimer);
+    resetTimer = setTimeout(() => {
+      copyBtn.title = isHttp ? "复制 MCP 地址" : "复制命令";
+      copyBtn.classList.remove("done", "failed");
+    }, 1500);
+  });
+  const openBtn = createRoundIconButton(
+    isHttp ? "external" : "folder",
+    `打开 ${server.name || "MCP 服务器"} 的${isHttp ? " MCP 地址" : "命令所在目录"}`,
+    isHttp ? "在系统浏览器中打开 MCP 地址" : "在文件管理器中打开命令所在目录",
+  );
+  openBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    openMcpEndpoint(server, openBtn);
+  });
+  return h("div", "skill-detail-copy-wrap",
+    h("span", "skill-detail-mono skill-detail-dir", text),
+    copyBtn,
+    openBtn,
+  );
+}
+
+async function saveMcpNote(server, value, ui) {
+  const trimmed = normalizeNoteInput(value);
+  if (noteCharCount(trimmed) > MCP_NOTE_LIMIT) {
+    ui.error.textContent = `备注最多 ${MCP_NOTE_LIMIT} 个字符`;
+    ui.error.hidden = false;
+    return;
+  }
+  if (trimmed === (server.note || "")) {
+    closeSkillDetailModal();
+    return;
+  }
+  ui.saving = true;
+  ui.textarea.disabled = true;
+  ui.saveBtn.disabled = true;
+  ui.cancelBtn.disabled = true;
+  ui.error.hidden = true;
+  try {
+    const response = await fetch("/api/mcp/note", {
+      method: "POST",
+      headers: {
+        "x-plugin-key": PAGE_KEY,
+        "content-type": "application/json",
+        accept: "application/json",
+      },
+      body: JSON.stringify({ name: server.name, note: trimmed }),
+    });
+    let body = null;
+    try {
+      body = await response.json();
+    } catch {
+      body = null;
+    }
+    if (!response.ok) {
+      throw new Error(body?.error || `保存失败（HTTP ${response.status}）`);
+    }
+    const savedNote = typeof body?.note === "string" ? body.note : trimmed;
+    server.note = savedNote;
+    const target = (state.mcp?.servers || []).find((item) => item.name === server.name);
+    if (target) target.note = savedNote;
+    ui.saving = false;
+    renderMcp();
+    closeSkillDetailModal();
+  } catch (err) {
+    ui.saving = false;
+    ui.textarea.disabled = false;
+    ui.saveBtn.disabled = false;
+    ui.cancelBtn.disabled = false;
+    ui.error.textContent = `保存失败：${String(err?.message || err)}`;
+    ui.error.hidden = false;
+    ui.textarea.focus();
+  }
+}
+
+function openMcpDetailModal(server) {
+  if (!server) return;
+  closeSkillDetailModal();
+  lastSkillDetailFocus = document.activeElement;
+
+  const isHttp = server.transport === "http";
+  const transportLabel = isHttp ? "HTTP" : server.transport === "stdio" ? "stdio" : String(server.transport || "未知");
+  const detailRows = [
+    ...buildSkillDetailRow("传输", h("span", "skill-detail-badge", transportLabel)),
+  ];
+
+  const flags = mcpFlags(server);
+  const flagBox = h("div", "skill-detail-agents");
+  if (flags.length === 0) flagBox.append(h("span", "dash-muted", "—"));
+  else flagBox.append(...flags.map((flag) => h("span", "agent-chip", flag)));
+  const flagTitle = mcpFlagTitle(server);
+  if (flagTitle) flagBox.title = flagTitle;
+  detailRows.push(...buildSkillDetailRow("标记", flagBox));
+  if (server.plugin) {
+    detailRows.push(...buildSkillDetailRow("插件", h("span", "skill-detail-mono", server.plugin)));
+  }
+  detailRows.push(...buildSkillDetailRow(isHttp ? "地址" : "命令", buildMcpEndpointValue(server)));
+
+  const agents = Array.isArray(server.agents) ? server.agents : [];
+  const agentBox = h("div", "skill-detail-agents");
+  if (agents.length === 0) agentBox.append(h("span", "dash-muted", "还没有 Agent 启用"));
+  else agentBox.append(...agents.map((name) => h("span", "agent-chip", name)));
+  detailRows.push(...buildSkillDetailRow("已启用 Agent",
+    h("div", "skill-detail-agent-count", `共 ${agents.length} 个`),
+    agentBox,
+  ));
+
+  const textarea = h("textarea", "skill-detail-note-input");
+  textarea.value = server.note || "";
+  textarea.rows = 4;
+  textarea.placeholder = "输入备注，留空保存会清除备注…";
+  textarea.setAttribute("aria-label", `编辑 ${server.name} 的备注`);
+
+  const counter = h("span", "skill-detail-count", `${noteCharCount(server.note)}/${MCP_NOTE_LIMIT}`);
+  const error = h("div", "skill-detail-error");
+  error.hidden = true;
+  error.setAttribute("role", "alert");
+
+  const cancelBtn = h("button", "btn skill-detail-btn", "取消");
+  cancelBtn.type = "button";
+  const saveBtn = h("button", "btn primary skill-detail-btn", "保存备注");
+  saveBtn.type = "button";
+  const ui = { textarea, saveBtn, cancelBtn, error, saving: false };
+
+  textarea.addEventListener("input", () => {
+    counter.textContent = `${noteCharCount(textarea.value)}/${MCP_NOTE_LIMIT}`;
+  });
+  cancelBtn.addEventListener("click", closeSkillDetailModal);
+  saveBtn.addEventListener("click", () => {
+    if (ui.saving) return;
+    saveMcpNote(server, textarea.value, ui);
+  });
+
+  const noteBlock = h("div", "skill-detail-section",
+    h("div", "skill-detail-section-head",
+      h("span", "skill-detail-label", "备注"),
+      counter,
+    ),
+    textarea,
+    error,
+    h("div", "skill-detail-actions", cancelBtn, saveBtn),
+  );
+
+  const closeBtn = h("button", "skill-detail-close");
+  closeBtn.type = "button";
+  closeBtn.setAttribute("aria-label", "关闭 MCP 服务器详情");
+  closeBtn.title = "关闭";
+  closeBtn.append(createIcon("x"));
+  closeBtn.addEventListener("click", closeSkillDetailModal);
+
+  const dialog = h("div", "skill-detail-dialog");
+  dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
+  dialog.setAttribute("aria-label", `MCP 服务器详情：${server.name || ""}`);
+  dialog.append(
+    h("div", "skill-detail-head",
+      h("div", "skill-detail-head-main",
+        createMcpDetailIcon(server),
+        h("div", "skill-detail-title-wrap",
+          h("div", "skill-detail-title", server.name || "—"),
+          h("div", "skill-detail-subtitle", "MCP 服务器"),
+        ),
+      ),
+      closeBtn,
+    ),
+    h("dl", "skill-detail-list", detailRows),
+    noteBlock,
+  );
+
+  const overlay = h("div", "skill-modal");
+  const backdrop = h("div", "skill-modal-backdrop");
+  overlay.append(backdrop, dialog);
+  overlay.addEventListener("click", (event) => {
+    if (event.target === overlay || event.target === backdrop) closeSkillDetailModal();
+  });
+  document.body.append(overlay);
+  document.body.classList.add("modal-open");
+  skillDetailModal = { overlay, dialog, server };
+  textarea.focus({ preventScroll: true });
+  textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+}
+
+/** MCP 服务器列表「操作」列的编辑按钮：打开该服务器的详情与备注编辑弹窗。 */
+function createMcpEditButton(server) {
+  const button = h("button", "skill-edit-btn");
+  button.type = "button";
+  button.innerHTML =
+    '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M12 20h9"/>' +
+    '<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>' +
+    "</svg>";
+  button.setAttribute("aria-label", `编辑 ${server.name || "MCP 服务器"}`);
+  button.title = "查看详情并编辑备注";
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openMcpDetailModal(server);
+  });
+  return button;
+}
+
+function renderSkills() {
+  updateCapabilityRefreshButton();
+  if (!els.skillsList) return;
+  const data = state.skills;
+  const loading = state.skillsLoading;
+  if (els.skillsMeta) {
+    if (state.skillsError && !data) {
+      els.skillsMeta.textContent = "";
+    } else if (!data) {
+      els.skillsMeta.textContent = loading ? "读取中…" : "";
+    } else if (data.available === false) {
+      els.skillsMeta.textContent = "未找到 library.json";
+    } else {
+      const summary = data.summary || {};
+      setPanelMeta(els.skillsMeta, [
+        `共 ${formatNumber(summary.total ?? 0)} 个 Skill`,
+        data.fetchedAt ? `更新于 ${formatClock(data.fetchedAt)}` : "",
+        loading ? "刷新中…" : "",
+        state.skillsError ? "刷新失败" : "",
+      ]);
+    }
+  }
+  if (state.skillsError && !data) {
+    els.skillsList.replaceChildren(
+      panelMessage(`读取 Skill 失败：${state.skillsError}`, () => loadSkills()),
+    );
+    return;
+  }
+  if (!data) {
+    els.skillsList.replaceChildren(panelSkeleton(5));
+    return;
+  }
+  if (data.available === false) {
+    els.skillsList.replaceChildren(
+      panelMessage("未找到 magpie 的 library.json（在 magpie 里启用 Skill 后这里会显示）"),
+    );
+    return;
+  }
+  const skills = Array.isArray(data.skills) ? data.skills : [];
+  if (skills.length === 0) {
+    els.skillsList.replaceChildren(panelMessage("magpie 里还没有 Skill 记录"));
+    return;
+  }
+
+  const rows = skills.map((skill) => {
+    const nameCell = h("span", "dash-model", skill.name || "—");
+    nameCell.title = skill.name || "";
+
+    const sourceCell = h("span", "skill-source", skillSourceText(skill));
+    sourceCell.title = skillSourceTitle(skill);
+
+    const agentCell = buildAgentChips(skill.agents);
+
+    const noteCell = h("span", "skill-note", skill.note || "—");
+    noteCell.title = skill.note || "暂无备注";
+    const actionCell = h("span", "skill-action-cell", createSkillEditButton(skill));
+
+    return [nameCell, sourceCell, agentCell, noteCell, actionCell];
+  });
+
+  const table = dashTable(
+    "minmax(80px, 0.7fr) 68px minmax(140px, 1.3fr) minmax(170px, 2.1fr) 40px",
+    ["技能", "来源", "已启用 Agent", "备注", "操作"],
+    rows,
+  );
+  els.skillsList.replaceChildren(h("div", "dash-wrap", table));
+}
+
+function mcpFlags(server) {
+  const flags = [];
+  if (server.local) flags.push("本地");
+  if (server.hidden) flags.push("隐藏");
+  if (server.plugin) flags.push("插件");
+  return flags;
+}
+
+function mcpFlagTitle(server) {
+  const bits = [];
+  if (server.plugin) bits.push(`由插件 ${server.plugin} 提供`);
+  if (server.local) bits.push("本机本地配置");
+  if (server.hidden) bits.push("在 magpie 中设为隐藏");
+  return bits.join(" · ");
+}
+
+function mcpEndpointInfo(server) {
+  if (server.transport === "http") {
+    const url = String(server.url || "");
+    if (!url) return { text: "—", title: "未记录 URL" };
+    return { text: url.replace(/^https?:\/\//i, ""), title: `URL：${url}` };
+  }
+  if (server.transport === "stdio") {
+    const command = String(server.command || "");
+    if (!command) return { text: "—", title: "未记录命令" };
+    const leaf = command.split(/[\\/]/).filter(Boolean).pop() || command;
+    return { text: leaf, title: `命令：${command}` };
+  }
+  return { text: "—", title: "未知传输方式" };
+}
+
+function updateCapabilityRefreshButton() {
+  const button = els.capabilityRefresh;
+  if (!button) return;
+  const loading = Boolean(state.skillsLoading || state.mcpLoading);
+  button.disabled = loading;
+  setButtonLabel(button, loading ? "刷新中…" : "刷新");
+}
+
+function renderMcp() {
+  updateCapabilityRefreshButton();
+  if (!els.mcpList) return;
+  const data = state.mcp;
+  const loading = state.mcpLoading;
+  if (els.mcpMeta) {
+    if (state.mcpError && !data) {
+      els.mcpMeta.textContent = "";
+    } else if (!data) {
+      els.mcpMeta.textContent = loading ? "读取中…" : "";
+    } else if (data.available === false) {
+      els.mcpMeta.textContent = "未找到 library.json";
+    } else {
+      const summary = data.summary || {};
+      setPanelMeta(els.mcpMeta, [
+        `共 ${formatNumber(summary.total ?? 0)} 个服务器`,
+        data.fetchedAt ? `更新于 ${formatClock(data.fetchedAt)}` : "",
+        loading ? "刷新中…" : "",
+        state.mcpError ? "刷新失败" : "",
+      ]);
+    }
+  }
+  if (state.mcpError && !data) {
+    els.mcpList.replaceChildren(
+      panelMessage(`读取 MCP 服务器失败：${state.mcpError}`, () => loadMcp()),
+    );
+    return;
+  }
+  if (!data) {
+    els.mcpList.replaceChildren(panelSkeleton(3));
+    return;
+  }
+  if (data.available === false) {
+    els.mcpList.replaceChildren(
+      panelMessage("未找到 magpie 的 library.json（在 magpie 里添加 MCP 服务器后这里会显示）"),
+    );
+    return;
+  }
+  const servers = Array.isArray(data.servers) ? data.servers : [];
+  if (servers.length === 0) {
+    els.mcpList.replaceChildren(panelMessage("magpie 里还没有 MCP 服务器记录"));
+    return;
+  }
+
+  const rows = servers.map((server) => {
+    const serverCell = h("span", "mcp-server-cell");
+    const nameText = h("span", "dash-model", server.name || "—");
+    nameText.title = server.name || "";
+    serverCell.append(nameText);
+    for (const flag of mcpFlags(server)) {
+      serverCell.append(h("span", "agent-chip", flag));
+    }
+    const flagTitle = mcpFlagTitle(server);
+    if (flagTitle) serverCell.title = flagTitle;
+
+    const transportCell = h("span", "dash-muted", server.transport || "—");
+    transportCell.title = `传输方式：${server.transport || "未知"}`;
+
+    const endpoint = mcpEndpointInfo(server);
+    const endpointCell = h("span", "skill-source", endpoint.text);
+    endpointCell.title = endpoint.title;
+
+    const noteCell = h("span", "skill-note", server.note || "—");
+    noteCell.title = server.note || "暂无备注";
+
+    const actionCell = h("span", "skill-action-cell", createMcpEditButton(server));
+
+    return [serverCell, transportCell, buildAgentChips(server.agents), endpointCell, noteCell, actionCell];
+  });
+
+  const table = dashTable(
+    "minmax(80px, 0.7fr) 44px minmax(110px, 1.15fr) minmax(100px, 1.05fr) minmax(130px, 1.8fr) 40px",
+    ["服务器", "传输", "已启用 Agent", "地址 / 命令", "备注", "操作"],
+    rows,
+  );
+  els.mcpList.replaceChildren(h("div", "dash-wrap", table));
+}
+
 function renderDashboard() {
   updateDashboardTabs();
+  updateCapabilityTabs();
   renderRequests();
   renderUsageOverview();
   renderUsageRanking();
   renderModels();
   renderQuotaTrend();
   renderAccountStatus();
+  renderSkills();
+  renderMcp();
+}
+
+function updateCapabilityTabs() {
+  if (!els.capabilityTabs) return;
+  const tabs = els.capabilityTabs.querySelectorAll("[data-capability-tab]");
+  tabs.forEach((button) => {
+    const active = button.dataset.capabilityTab === state.activeCapabilityTab;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", String(active));
+    button.tabIndex = active ? 0 : -1;
+  });
+  document.querySelectorAll(".capability-panel").forEach((panel) => {
+    panel.hidden = panel.dataset.capabilityPanel !== state.activeCapabilityTab;
+  });
 }
 
 function updateDashboardTabs() {
@@ -2311,17 +3217,105 @@ async function loadQuotaHistory() {
   }
 }
 
+async function loadSkills() {
+  if (state.skillsLoading) return;
+  state.skillsLoading = true;
+  renderSkills();
+  try {
+    const response = await fetch("/api/skills", {
+      method: "GET",
+      headers: { "x-plugin-key": PAGE_KEY, accept: "application/json" },
+      cache: "no-store",
+    });
+    const text = await response.text();
+    let body = null;
+    try {
+      body = text ? JSON.parse(text) : null;
+    } catch {
+      body = null;
+    }
+    if (response.status === 401) {
+      const retryUrl = new URL(location.href);
+      const alreadyRetried = retryUrl.searchParams.get("auth_retry") === "1";
+      if (!alreadyRetried || Date.now() - PAGE_LOADED_AT > 5000) {
+        retryUrl.searchParams.set("auth_retry", "1");
+        location.replace(retryUrl.href);
+        return;
+      }
+    }
+    if (!response.ok) {
+      throw new Error(body?.error || `请求失败（HTTP ${response.status}）`);
+    }
+    if (!body || typeof body !== "object" || !Array.isArray(body.skills)) {
+      throw new Error("Skill 服务返回格式异常");
+    }
+    state.skills = body;
+    state.skillsError = "";
+  } catch (err) {
+    state.skillsError = String(err?.message || err);
+  } finally {
+    state.skillsLoading = false;
+    renderSkills();
+  }
+}
+
+async function loadMcp() {
+  if (state.mcpLoading) return;
+  state.mcpLoading = true;
+  renderMcp();
+  try {
+    const response = await fetch("/api/mcp", {
+      method: "GET",
+      headers: { "x-plugin-key": PAGE_KEY, accept: "application/json" },
+      cache: "no-store",
+    });
+    const text = await response.text();
+    let body = null;
+    try {
+      body = text ? JSON.parse(text) : null;
+    } catch {
+      body = null;
+    }
+    if (response.status === 401) {
+      const retryUrl = new URL(location.href);
+      const alreadyRetried = retryUrl.searchParams.get("auth_retry") === "1";
+      if (!alreadyRetried || Date.now() - PAGE_LOADED_AT > 5000) {
+        retryUrl.searchParams.set("auth_retry", "1");
+        location.replace(retryUrl.href);
+        return;
+      }
+    }
+    if (!response.ok) {
+      throw new Error(body?.error || `请求失败（HTTP ${response.status}）`);
+    }
+    if (!body || typeof body !== "object" || !Array.isArray(body.servers)) {
+      throw new Error("MCP 服务返回格式异常");
+    }
+    state.mcp = body;
+    state.mcpError = "";
+  } catch (err) {
+    state.mcpError = String(err?.message || err);
+  } finally {
+    state.mcpLoading = false;
+    renderMcp();
+  }
+}
+
 els.refresh.addEventListener("click", () => {
   load(false);
   loadRequests();
   loadUsage();
   loadQuotaHistory();
+  loadSkills();
+  loadMcp();
 });
 els.live.addEventListener("click", () => {
   load(true);
   loadRequests();
   loadUsage();
   loadQuotaHistory();
+  loadSkills();
+  loadMcp();
 });
 els.feedback?.addEventListener("click", async (event) => {
   // 桌面 magpie 的页面在沙箱 iframe 里，target="_blank" 不会打开系统浏览器；
@@ -2387,6 +3381,18 @@ els.dashboardTabs?.addEventListener("click", (event) => {
   state.activeTab = button.dataset.tab;
   updateDashboardTabs();
 });
+els.capabilityRefresh?.addEventListener("click", () => {
+  if (state.skillsLoading || state.mcpLoading) return;
+  loadSkills();
+  loadMcp();
+});
+
+els.capabilityTabs?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-capability-tab]");
+  if (!button || !els.capabilityTabs.contains(button)) return;
+  state.activeCapabilityTab = button.dataset.capabilityTab;
+  updateCapabilityTabs();
+});
 els.printCard?.addEventListener("click", openPrintModal);
 els.printClose?.addEventListener("click", closePrintModal);
 els.printModal?.addEventListener("click", (event) => {
@@ -2398,6 +3404,10 @@ els.usagePeriod?.addEventListener("click", (event) => {
   setOverviewPeriod(button.dataset.usagePeriod);
 });
 document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && skillDetailModal) {
+    closeSkillDetailModal();
+    return;
+  }
   if (event.key === "Escape" && !els.printModal?.hidden) closePrintModal();
 });
 
@@ -2418,6 +3428,8 @@ render();
   loadRequests();
   loadUsage();
   loadQuotaHistory();
+  loadSkills();
+  loadMcp();
 })();
 
 // 页面可见时每分钟静默刷新一次缓存数据。
@@ -2426,6 +3438,8 @@ setInterval(() => {
   if (!document.hidden && !state.requestsLoading) loadRequests();
   if (!document.hidden && !state.usageLoading) loadUsage();
   if (!document.hidden && !state.quotaHistoryLoading) loadQuotaHistory();
+  if (!document.hidden && !state.skillsLoading) loadSkills();
+  if (!document.hidden && !state.mcpLoading) loadMcp();
 }, 60_000);
 
 document.addEventListener("visibilitychange", () => {
@@ -2436,4 +3450,6 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && !state.requestsLoading) loadRequests();
   if (!document.hidden && !state.usageLoading) loadUsage();
   if (!document.hidden && !state.quotaHistoryLoading) loadQuotaHistory();
+  if (!document.hidden && !state.skillsLoading) loadSkills();
+  if (!document.hidden && !state.mcpLoading) loadMcp();
 });

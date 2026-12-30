@@ -163,20 +163,26 @@ test("getBalances 使用本地 API、默认 kept=1 并附带鉴权头", async ()
     return new Response("not found", { status: 404 });
   };
 
-  const result = await getBalances({
-    baseUrl: "127.0.0.1:2916",
-    fetchImpl,
-    env: {},
-  });
+  const dir = await mkdtemp(path.join(os.tmpdir(), "magpie-balance-empty-cfg-"));
+  try {
+    const result = await getBalances({
+      baseUrl: "127.0.0.1:2916",
+      configDir: dir,
+      fetchImpl,
+      env: {},
+    });
 
-  assert.equal(result.source.baseUrl, "http://127.0.0.1:2916");
-  assert.equal(result.source.live, false);
-  assert.equal(result.summary.total, 8);
-  assert.ok(result.providerIcons);
-  assert.equal(calls.length, 2);
-  assert.ok(calls.every((call) => call.auth === MAGPIE_APP_AUTH));
-  assert.ok(calls.some((call) => call.url.endsWith("/v1/magpie/accounts")));
-  assert.ok(calls.some((call) => call.url.endsWith("/v1/magpie/quotas?kept=1")));
+    assert.equal(result.source.baseUrl, "http://127.0.0.1:2916");
+    assert.equal(result.source.live, false);
+    assert.equal(result.summary.total, 8);
+    assert.ok(result.providerIcons);
+    assert.equal(calls.length, 2);
+    assert.ok(calls.every((call) => call.auth === MAGPIE_APP_AUTH));
+    assert.ok(calls.some((call) => call.url.endsWith("/v1/magpie/accounts")));
+    assert.ok(calls.some((call) => call.url.endsWith("/v1/magpie/quotas?kept=1")));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("getBalances 支持 live / provider / enabledOnly", async () => {
@@ -192,21 +198,70 @@ test("getBalances 支持 live / provider / enabledOnly", async () => {
     );
   };
 
-  const result = await getBalances({
-    baseUrl: "http://127.0.0.1:2916",
-    live: true,
-    provider: "beta",
-    enabledOnly: true,
-    fetchImpl,
-    env: {},
-  });
+  const dir = await mkdtemp(path.join(os.tmpdir(), "magpie-balance-empty-cfg-"));
+  try {
+    const result = await getBalances({
+      baseUrl: "http://127.0.0.1:2916",
+      configDir: dir,
+      live: true,
+      provider: "beta",
+      enabledOnly: true,
+      fetchImpl,
+      env: {},
+    });
 
-  assert.equal(result.source.live, true);
-  assert.equal(result.summary.total, 2);
-  assert.equal(result.accounts.length, 2);
-  assert.ok(result.accounts.every((a) => a.provider === "beta"));
-  assert.ok(calls.some((url) => url.endsWith("/v1/magpie/quotas?provider=beta")));
-  assert.ok(calls.every((url) => !url.includes("kept=1")));
+    assert.equal(result.source.live, true);
+    assert.equal(result.summary.total, 2);
+    assert.equal(result.accounts.length, 2);
+    assert.ok(result.accounts.every((a) => a.provider === "beta"));
+    assert.ok(calls.some((url) => url.endsWith("/v1/magpie/quotas?provider=beta")));
+    assert.ok(calls.every((url) => !url.includes("kept=1")));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("getBalances 显式过滤 providers.json 中 hidden 或 off 的供应商（含孤儿额度）", async () => {
+  const { mkdtemp, writeFile, rm } = await import("node:fs/promises");
+  const dir = await mkdtemp(path.join(os.tmpdir(), "magpie-hidden-providers-"));
+  try {
+    await writeFile(
+      path.join(dir, "providers.json"),
+      JSON.stringify({
+        providers: [
+          { id: "baizhi", hidden: true },
+          { id: "off-provider", off: true },
+          { id: "alpha", hidden: false },
+        ],
+      }),
+      "utf8",
+    );
+    const fetchImpl = async (url) => {
+      if (String(url).includes("/v1/magpie/accounts")) {
+        return new Response(JSON.stringify({
+          data: [
+            { provider: "alpha", label: "a1", on: true },
+            { provider: "baizhi", label: "b1", on: true },
+            { provider: "off-provider", label: "o1", on: true },
+          ],
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({
+        data: [
+          { provider: "alpha", user: "a1", windows: [] },
+          { provider: "baizhi", user: "b1", windows: [] },
+          { provider: "off-provider", user: "o1", windows: [] },
+          { provider: "off-provider", alias: "orphan-off", windows: [] },
+        ],
+      }), { status: 200 });
+    };
+    const result = await getBalances({ baseUrl: "127.0.0.1:2916", configDir: dir, env: {}, fetchImpl });
+    assert.deepEqual(result.accounts.map((a) => a.provider), ["alpha"]);
+    assert.equal(result.summary.total, 1);
+    assert.equal(result.summary.providers, 1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("MagpieApiClient 错误分类：无法连接 / 超时 / HTTP 错误 / 格式异常", async () => {

@@ -5,14 +5,16 @@ import { getMagpieConfigDir } from "./config.js";
 
 const CHECKIN_FILE = "plugin-checkin.json";
 const LOGINS_FILE = "logins.json";
+const PLUGIN_PROVIDERS_FILE = "plugin-providers.json";
 
-/** 签到状态：done=今日已签，manual=需人工验证，failed=失败，missing=今日未签，inactive=无活动，none=无签到记录 */
+/** 签到状态：done=今日已签，manual=需人工验证，failed=失败，missing=今日未签，inactive=无活动，unsupported=不支持签到，none=无签到记录兜底 */
 export const CHECKIN_STATUS = {
   done: "done",
   manual: "manual",
   failed: "failed",
   missing: "missing",
   inactive: "inactive",
+  unsupported: "unsupported",
   none: "none",
   unknown: "unknown",
 };
@@ -57,13 +59,24 @@ function toNumber(value) {
  * 建立签到索引：magpie 的 plugin-checkin.json 以 `供应商|home` 为键，
  * 而 home 只存在于 logins.json，所以需要用它把账号与签到记录对上。
  *
- * @param {{ checkins?: object, logins?: object[] }} input
+ * @param {{ checkins?: object, logins?: object[], pluginProviders?: object[] }} input
  */
-export function buildCheckinIndex({ checkins, logins } = {}) {
+export function buildCheckinIndex({ checkins, logins, pluginProviders } = {}) {
   const byRef = new Map();
   const byUser = new Map();
   const providers = new Map();
   const records = checkins && typeof checkins === "object" ? checkins : {};
+  const capabilityKnown = Array.isArray(pluginProviders) || (pluginProviders && typeof pluginProviders === "object");
+  const providerList = Array.isArray(pluginProviders)
+    ? pluginProviders
+    : capabilityKnown
+      ? Object.values(pluginProviders)
+      : [];
+  const supportedProviders = new Set();
+  for (const item of providerList) {
+    const id = String(item?.id ?? item?.provider ?? "").trim();
+    if (id && item?.checkin === true) supportedProviders.add(id);
+  }
 
   for (const login of Array.isArray(logins) ? logins : []) {
     const provider = providerOfLogin(login);
@@ -76,7 +89,7 @@ export function buildCheckinIndex({ checkins, logins } = {}) {
     providers.set(provider, (providers.get(provider) ?? 0) + 1);
   }
 
-  return { byRef, byUser, providers };
+  return { byRef, byUser, providers, capabilityKnown: Boolean(capabilityKnown), supportedProviders };
 }
 
 /**
@@ -85,6 +98,17 @@ export function buildCheckinIndex({ checkins, logins } = {}) {
  */
 export function describeCheckin(account, index, today = todayString()) {
   const provider = String(account?.provider ?? "");
+  if (index?.capabilityKnown && !index.supportedProviders?.has(provider)) {
+    return {
+      status: CHECKIN_STATUS.unsupported,
+      day: null,
+      at: null,
+      outcome: null,
+      credit: null,
+      streak: null,
+      message: null,
+    };
+  }
   const user = account?.user ?? account?.label ?? "";
   let record = null;
 
@@ -105,7 +129,9 @@ export function describeCheckin(account, index, today = todayString()) {
     streak: null,
     message: null,
   };
-  if (!record) return empty;
+  if (!record) {
+    return index?.capabilityKnown ? { ...empty, status: CHECKIN_STATUS.missing } : empty;
+  }
 
   const outcome = String(record.outcome ?? "");
   const status = OUTCOME_STATUS[outcome] ?? CHECKIN_STATUS.unknown;
@@ -134,9 +160,10 @@ export function applyCheckins(accounts, index, today = todayString()) {
 /** 读取 magpie 配置目录中的签到与登录记录；文件缺失时返回空索引而不是报错。 */
 export async function loadCheckinIndex({ configDir, env = process.env } = {}) {
   const dir = configDir ?? getMagpieConfigDir(env);
-  const [checkins, logins] = await Promise.all([
+  const [checkins, logins, pluginProviders] = await Promise.all([
     readJsonFile(path.join(dir, CHECKIN_FILE)),
     readJsonFile(path.join(dir, LOGINS_FILE)),
+    readJsonFile(path.join(dir, PLUGIN_PROVIDERS_FILE)),
   ]);
-  return buildCheckinIndex({ checkins, logins });
+  return buildCheckinIndex({ checkins, logins, pluginProviders });
 }
